@@ -3383,7 +3383,9 @@ input.event-markers__name,
 .conduction__total td {
   padding-top: 8px;
   padding-bottom: 14px;
-  border-top: 1px solid color-mix(in srgb, var(--text-muted) 50%, var(--border));
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid
+    color-mix(in srgb, var(--text-muted) 50%, var(--border));
   color: var(--text-primary);
   font-weight: 600;
   text-align: left;
@@ -3391,6 +3393,10 @@ input.event-markers__name,
 
 .conduction__total td {
   text-align: right;
+}
+
+.conduction__group:last-child > .conduction__total:last-child > * {
+  border-bottom: none;
 }
 
 .conduction__info {
