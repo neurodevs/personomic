@@ -798,6 +798,30 @@ export default class ProtocolPhasesTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async showsTimelineBetweenScheduleAndPhases() {
+        this.render([this.phase('pre-baseline')])
+
+        const [schedule, timeline, phases] = [
+            'Schedule',
+            'Timeline',
+            'Phases',
+        ].map((name) => screen.getByRole('region', { name }))
+
+        assert.isTrue(
+            this.follows(timeline, schedule) && this.follows(phases, timeline),
+            'Did not show the timeline between the schedule and the phases!'
+        )
+    }
+
+    private static follows(later: Element, earlier: Element) {
+        return (
+            (earlier.compareDocumentPosition(later) &
+                Node.DOCUMENT_POSITION_FOLLOWING) !==
+                0 && !later.contains(earlier)
+        )
+    }
+
+    @test()
     protected static async labelsAndNumbersPhaseAndBlockCards() {
         this.render([this.phaseWithBlock()])
 

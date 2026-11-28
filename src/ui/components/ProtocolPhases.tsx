@@ -15,6 +15,7 @@ import PlannedEvents, {
     startingAfterRenamed,
     startingWithParentInsteadOf,
 } from './PlannedEvents'
+import ProtocolTimeline from './ProtocolTimeline'
 import ScheduleSummary from './ScheduleSummary'
 
 export interface ProtocolPhasesProps {
@@ -50,6 +51,7 @@ const ProtocolPhases: React.FC<ProtocolPhasesProps> = (
     return (
         <CueVoice.Provider value={voice}>
             <ScheduleSummary phases={phases} emptyNote={emptyScheduleNote} />
+            <ProtocolTimeline phases={phases} />
             <section className="phases" aria-labelledby={headingId}>
                 <h3 id={headingId} className="event-markers__heading">
                     Phases

@@ -262,14 +262,14 @@ interface BlockGroup {
     contents: ScheduleRow[]
 }
 
-interface Time {
+export interface Time {
     minMs: number
     ms: number
     maxMs: number
     isEstimate?: boolean
 }
 
-type ValueOf = (column: string) => Time
+export type ValueOf = (column: string) => Time
 
 interface ItemTimes {
     start: Time
@@ -352,7 +352,7 @@ function markedAsRelative(
         : { ...row, time: withPlus(row.time) }
 }
 
-function hasShuffledBlocks({ items, blockOrder }: Phase) {
+export function hasShuffledBlocks({ items, blockOrder }: Phase) {
     const numBlocks = items.filter((item) => 'block' in item).length
     return blockOrder !== 'fixed' && numBlocks > 1
 }
@@ -460,7 +460,7 @@ function eventRowOf(event: PlannedEvent, number: number, markerPrefix: string) {
           }
 }
 
-function lengthOfPhase(phase: Phase): Time {
+export function lengthOfPhase(phase: Phase): Time {
     if (phase.durationMs > 0) {
         return exactly(phase.durationMs)
     }
@@ -493,7 +493,7 @@ function lengthOfBlock(block: Block): Time {
     ].reduce(sumOf, zero)
 }
 
-function lengthOfEvents(events: PlannedEvent[], valueOf: ValueOf): Time {
+export function lengthOfEvents(events: PlannedEvent[], valueOf: ValueOf): Time {
     return latestEndOf(eventTimesOf(events, valueOf), events.length)
 }
 
@@ -512,7 +512,7 @@ function latestEndOf(timesOf: (index: number) => ItemTimes, count: number) {
     )
 }
 
-function eventTimesOf(events: PlannedEvent[], valueOf: ValueOf) {
+export function eventTimesOf(events: PlannedEvent[], valueOf: ValueOf) {
     return itemTimesOf(
         events.map((event) => ({ event })),
         valueOf,
@@ -520,7 +520,7 @@ function eventTimesOf(events: PlannedEvent[], valueOf: ValueOf) {
     )
 }
 
-function itemTimesOf(
+export function itemTimesOf(
     items: PhaseItem[],
     valueOf: ValueOf,
     isShuffled: boolean
@@ -656,7 +656,7 @@ function amountOf(amount: Amount, valueOf: ValueOf): Time {
     return 'ms' in amount ? exactly(amount.ms) : valueOf(amount.column)
 }
 
-function averageValueOf(conditions: Conditions): ValueOf {
+export function averageValueOf(conditions: Conditions): ValueOf {
     return (column) => {
         const index = conditions.columns.indexOf(column)
         const values = conditionRowsOf(conditions).map((row) =>
@@ -671,12 +671,12 @@ function averageValueOf(conditions: Conditions): ValueOf {
     }
 }
 
-function conditionRowsOf({ rows }: Conditions) {
+export function conditionRowsOf({ rows }: Conditions) {
     const filled = rows.filter((row) => row.some((cell) => cell.trim()))
     return filled.length > 0 ? filled : [[]]
 }
 
-function secondsIn(cell = ''): Time {
+export function secondsIn(cell = ''): Time {
     const seconds = Number(cell)
 
     return cell.trim() && Number.isFinite(seconds)
@@ -684,7 +684,7 @@ function secondsIn(cell = ''): Time {
         : unknown
 }
 
-function lengthOfGap({ minMs, meanMs, maxMs }: Block['gap']): Time {
+export function lengthOfGap({ minMs, meanMs, maxMs }: Block['gap']): Time {
     const hasNoMax = maxMs === 0 && meanMs > minMs
     const longestMs = hasNoMax ? Infinity : Math.max(minMs, maxMs)
 
@@ -703,7 +703,7 @@ function repeated(count: number, { minMs, ms, maxMs }: Time): Time {
     }
 }
 
-function sumOf(time: Time, other: Time): Time {
+export function sumOf(time: Time, other: Time): Time {
     return {
         minMs: time.minMs + other.minMs,
         ms: time.ms + other.ms,
@@ -790,7 +790,7 @@ function isInstant({ action, end }: PlannedEvent) {
     return end.kind === 'instant' && action.kind !== 'cue'
 }
 
-function clockOf({ minMs, ms, maxMs, isEstimate }: Time) {
+export function clockOf({ minMs, ms, maxMs, isEstimate }: Time) {
     const totalSeconds = Math.round(ms / 1000)
     const hours = Math.floor(totalSeconds / 3600)
     const minutes = Math.floor((totalSeconds % 3600) / 60)
@@ -807,11 +807,11 @@ function clockOf({ minMs, ms, maxMs, isEstimate }: Time) {
     return `${prefix}${clock}`
 }
 
-function exactly(ms: number): Time {
+export function exactly(ms: number): Time {
     return { minMs: ms, ms, maxMs: ms }
 }
 
 const zero = exactly(0)
 const unknown: Time = { minMs: 0, ms: 0, maxMs: Infinity }
 const untimed = { time: '', range: undefined }
-const noColumns: ValueOf = () => unknown
+export const noColumns: ValueOf = () => unknown
