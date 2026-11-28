@@ -2992,6 +2992,30 @@ input.event-markers__name,
   gap: 8px;
 }
 
+.models__height {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.models__height input {
+  width: 72px;
+  padding: 6px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+}
+
+.models__hint {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
 .models__template {
   padding: 6px 8px;
   border: 1px solid var(--border-strong);
@@ -3039,8 +3063,30 @@ input.event-markers__name,
   cursor: pointer;
 }
 
+.signal-flow__tooltip {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-width: 320px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.signal-flow__tooltip-title {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
 .signal-flow .graph-renderer {
   position: relative;
+  z-index: 0;
   width: 100%;
   height: 100%;
 }

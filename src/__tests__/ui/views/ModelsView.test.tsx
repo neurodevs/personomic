@@ -109,6 +109,62 @@ export default class ModelsViewTest extends AbstractPackageTest {
         )
     }
 
+    @test()
+    protected static async keepsTheEnteredHeight() {
+        this.render()
+        this.choose('Flow template', 'cTactileAfferent')
+
+        fireEvent.change(screen.getByLabelText('Height (cm)'), {
+            target: { value: '182' },
+        })
+
+        assert.isEqual(
+            this.latestModel.heightCm,
+            182,
+            'Did not keep the entered height!'
+        )
+    }
+
+    @test()
+    protected static async estimatesLengthAndFibersOfEveryCTConnection() {
+        this.render()
+
+        this.choose('Flow template', 'cTactileAfferent')
+
+        assert.isTrue(
+            this.latestModel.flow.edges.every(
+                ({ lengthCm = 0, fibers = [] }) =>
+                    lengthCm > 0 && fibers.length > 0
+            ),
+            'Did not estimate the length and fibers of every CT connection!'
+        )
+    }
+
+    @test()
+    protected static async keepsHeadLengthsFromScalingWithHeight() {
+        this.render()
+
+        this.choose('Flow template', 'cTactileAfferent')
+
+        assert.isEqualDeep(
+            this.latestModel.flow.edges
+                .filter(({ scalesWithHeight }) => !scalesWithHeight)
+                .map(({ id }) => id),
+            ['ctCheek-sp5c', 'sp5c-vmpo', 'vmpo-postIC'],
+            'Did not keep head lengths from scaling with height!'
+        )
+    }
+
+    @test()
+    protected static async asksForHeightOnlyWhenLengthsAreEstimated() {
+        this.render()
+
+        assert.isNull(
+            screen.queryByLabelText('Height (cm)'),
+            'Asked for height when no lengths were estimated!'
+        )
+    }
+
     private static connectionsFrom(sources: string[]) {
         return this.latestModel.flow.edges
             .filter(({ source }) => sources.includes(source))

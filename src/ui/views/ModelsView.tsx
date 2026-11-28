@@ -1,6 +1,11 @@
 import React from 'react'
 
-import SignalFlowGraph, { Flow } from '../components/SignalFlowGraph'
+import SignalFlowGraph, {
+    Connection,
+    Fiber,
+    Flow,
+    referenceHeightCm,
+} from '../components/SignalFlowGraph'
 
 export interface ModelsViewProps {
     model: Model
@@ -8,7 +13,9 @@ export interface ModelsViewProps {
 }
 
 const ModelsView: React.FC<ModelsViewProps> = ({ model, onModelChange }) => {
-    const { flow } = model
+    const { flow, heightCm } = model
+
+    const hasLengths = flow.edges.some(({ lengthCm }) => lengthCm !== undefined)
 
     const applyFlowTemplate = (id: TemplateId) =>
         onModelChange({ ...model, flow: flowTemplates[id].flow })
@@ -27,7 +34,7 @@ const ModelsView: React.FC<ModelsViewProps> = ({ model, onModelChange }) => {
                 {flow.nodes.length === 0 ? (
                     <p className="models__empty">No structures yet.</p>
                 ) : (
-                    <SignalFlowGraph flow={flow} />
+                    <SignalFlowGraph flow={flow} heightCm={heightCm} />
                 )}
                 <div className="models__actions">
                     <select
@@ -45,6 +52,30 @@ const ModelsView: React.FC<ModelsViewProps> = ({ model, onModelChange }) => {
                             </option>
                         ))}
                     </select>
+                    {hasLengths && (
+                        <>
+                            <label className="models__height">
+                                Height (cm)
+                                <input
+                                    type="number"
+                                    min={1}
+                                    value={heightCm}
+                                    onChange={(change) =>
+                                        onModelChange({
+                                            ...model,
+                                            heightCm:
+                                                Number(change.target.value) ||
+                                                referenceHeightCm,
+                                        })
+                                    }
+                                />
+                            </label>
+                            <span className="models__hint">
+                                Hover a connection for its estimated length and
+                                conduction times
+                            </span>
+                        </>
+                    )}
                 </div>
             </section>
         </div>
@@ -55,9 +86,13 @@ export default ModelsView
 
 export interface Model {
     flow: Flow
+    heightCm: number
 }
 
-export const emptyModel: Model = { flow: { nodes: [], edges: [] } }
+export const emptyModel: Model = {
+    flow: { nodes: [], edges: [] },
+    heightCm: referenceHeightCm,
+}
 
 type TemplateId = 'cTactileAfferent'
 
@@ -90,13 +125,41 @@ const flowTemplates: Record<TemplateId, { name: string; flow: Flow }> = {
                 structure('postIC', 'Posterior insular cortex', 'post-IC'),
             ],
             edges: [
-                connection('ctCheek', 'sp5c', 'ipsilateral'),
-                connection('ctForearm', 'spL1Cervical', 'ipsilateral'),
-                connection('ctCalf', 'spL1Lumbosacral', 'ipsilateral'),
-                connection('sp5c', 'vmpo', 'contralateral'),
-                connection('spL1Cervical', 'vmpo', 'contralateral'),
-                connection('spL1Lumbosacral', 'vmpo', 'contralateral'),
-                connection('vmpo', 'postIC', 'ipsilateral'),
+                connection('ctCheek', 'sp5c', 'ipsilateral', {
+                    lengthCm: 12,
+                    scalesWithHeight: false,
+                    fibers: [cTactile()],
+                }),
+                connection('ctForearm', 'spL1Cervical', 'ipsilateral', {
+                    lengthCm: 60,
+                    scalesWithHeight: true,
+                    fibers: [cTactile()],
+                }),
+                connection('ctCalf', 'spL1Lumbosacral', 'ipsilateral', {
+                    lengthCm: 100,
+                    scalesWithHeight: true,
+                    fibers: [cTactile()],
+                }),
+                connection('sp5c', 'vmpo', 'contralateral', {
+                    lengthCm: 10,
+                    scalesWithHeight: false,
+                    fibers: [laminaIProjection('Trigeminothalamic')],
+                }),
+                connection('spL1Cervical', 'vmpo', 'contralateral', {
+                    lengthCm: 22,
+                    scalesWithHeight: true,
+                    fibers: [laminaIProjection('Spinothalamic')],
+                }),
+                connection('spL1Lumbosacral', 'vmpo', 'contralateral', {
+                    lengthCm: 55,
+                    scalesWithHeight: true,
+                    fibers: [laminaIProjection('Spinothalamic')],
+                }),
+                connection('vmpo', 'postIC', 'ipsilateral', {
+                    lengthCm: 3,
+                    scalesWithHeight: false,
+                    fibers: [thalamocortical()],
+                }),
             ],
         },
     },
@@ -109,7 +172,20 @@ function structure(id: string, label: string, abbreviation: string) {
 function connection(
     source: string,
     target: string,
-    side: Flow['edges'][number]['side']
-) {
-    return { id: `${source}-${target}`, source, target, side }
+    side: Connection['side'],
+    details: Pick<Connection, 'lengthCm' | 'scalesWithHeight' | 'fibers'>
+): Connection {
+    return { id: `${source}-${target}`, source, target, side, ...details }
+}
+
+function cTactile(): Fiber {
+    return { name: 'C-tactile (unmyelinated C)', minMps: 0.6, maxMps: 1.3 }
+}
+
+function laminaIProjection(tract: string): Fiber {
+    return { name: `${tract} lamina I axons`, minMps: 3, maxMps: 30 }
+}
+
+function thalamocortical(): Fiber {
+    return { name: 'Thalamocortical axons', minMps: 5, maxMps: 20 }
 }

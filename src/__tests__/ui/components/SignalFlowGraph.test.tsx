@@ -4,7 +4,9 @@ import {
     resetFakeLateralFlowGraphProps,
 } from '@neurodevs/react-connectivity-graphs/build/exports.js'
 import { test, assert } from '@neurodevs/node-tdd'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { Edge } from '@xyflow/react'
+import React from 'react'
 
 import SignalFlowGraph, {
     Flow,
@@ -78,13 +80,24 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
     }
 
     @test()
-    protected static async hidesNothingWhileBothInputsAreOn() {
+    protected static async dimsNothingWhileBothInputsAreOn() {
         render(<SignalFlowGraph flow={this.flow} />)
 
         assert.isEqualDeep(
-            [this.hiddenConnections, this.dimmedStructures],
-            [[], []],
-            'Hid something while both inputs were on!'
+            [this.drawnOpacities('nodes'), this.drawnOpacities('edges')],
+            [
+                [
+                    ['receptor', undefined],
+                    ['relay', undefined],
+                    ['cortex', undefined],
+                ],
+                [
+                    ['in', undefined],
+                    ['up', undefined],
+                    ['across', undefined],
+                ],
+            ],
+            'Dimmed something while both inputs were on!'
         )
     }
 
@@ -96,12 +109,20 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
 
         assert.isEqualDeep(
             {
-                hidden: this.hiddenConnections,
-                dimmed: this.dimmedStructures,
+                nodes: this.drawnOpacities('nodes'),
+                edges: this.drawnOpacities('edges'),
             },
             {
-                hidden: ['in-left-left', 'up-left-right'],
-                dimmed: ['receptor-left', 'relay-left'],
+                nodes: [
+                    ['receptor', { left: 0.25, right: 1 }],
+                    ['relay', { left: 0.25, right: 1 }],
+                    ['cortex', { left: 1, right: 1 }],
+                ],
+                edges: [
+                    ['in', { left: 0, right: 1 }],
+                    ['up', { left: 0, right: 1 }],
+                    ['across', { left: 1, right: 1 }],
+                ],
             },
             'Did not hide the path of a turned off input on both sides!'
         )
@@ -114,29 +135,24 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
         fireEvent.click(this.inputToggle('Left'))
         fireEvent.click(this.inputToggle('Right'))
 
+        const dimmed = { left: 0.25, right: 0.25 }
+        const hidden = { left: 0, right: 0 }
+
         assert.isEqualDeep(
             {
-                hidden: this.hiddenConnections,
-                dimmed: this.dimmedStructures,
+                nodes: this.drawnOpacities('nodes'),
+                edges: this.drawnOpacities('edges'),
             },
             {
-                hidden: [
-                    'in-left-left',
-                    'in-right-right',
-                    'up-left-right',
-                    'up-right-left',
-                    'across-left-left',
-                    'across-left-right',
-                    'across-right-right',
-                    'across-right-left',
+                nodes: [
+                    ['receptor', dimmed],
+                    ['relay', dimmed],
+                    ['cortex', dimmed],
                 ],
-                dimmed: [
-                    'receptor-left',
-                    'receptor-right',
-                    'relay-left',
-                    'relay-right',
-                    'cortex-left',
-                    'cortex-right',
+                edges: [
+                    ['in', hidden],
+                    ['up', hidden],
+                    ['across', hidden],
                 ],
             },
             'Did not hide everything when both inputs were off!'
@@ -155,26 +171,147 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
         )
     }
 
+    @test()
+    protected static async drawsConnectionsWithoutTheirDetails() {
+        render(<SignalFlowGraph flow={this.detailedFlow} />)
+
+        assert.isEqualDeep(
+            lastFakeLateralFlowGraphProps?.edges,
+            [
+                {
+                    id: 'up',
+                    source: 'relay',
+                    target: 'cortex',
+                    side: 'contralateral',
+                },
+            ],
+            'Did not draw connections without their details!'
+        )
+    }
+
+    @test()
+    protected static async keepsTheDrawnGraphSteadyWhileHovering() {
+        render(<SignalFlowGraph flow={this.detailedFlow} />)
+        const drawnBefore = lastFakeLateralFlowGraphProps
+
+        this.hoverConnection('up-left-right')
+
+        assert.isTrue(
+            lastFakeLateralFlowGraphProps?.nodes === drawnBefore?.nodes &&
+                lastFakeLateralFlowGraphProps?.edges === drawnBefore?.edges,
+            'Did not keep the drawn graph steady while hovering!'
+        )
+    }
+
+    @test()
+    protected static async showsTheDetailsOfAHoveredConnection() {
+        render(<SignalFlowGraph flow={this.detailedFlow} heightCm={210} />)
+
+        this.hoverConnection('up-left-right')
+
+        assert.isEqualDeep(
+            this.tooltipLines,
+            [
+                'Relay → Cortex · crosses midline',
+                '≈ 60 cm for someone 210 cm tall',
+                'Fast fiber · 10–50 m/s · 12–60 ms',
+                'Slow fiber · 1 m/s · 600 ms',
+            ],
+            'Did not show the details of a hovered connection!'
+        )
+    }
+
+    @test()
+    protected static async keepsLengthsThatDoNotScaleWithHeight() {
+        const flow = this.detailedFlow
+        flow.edges[0] = { ...flow.edges[0], scalesWithHeight: false }
+        render(<SignalFlowGraph flow={flow} heightCm={210} />)
+
+        this.hoverConnection('up-left-right')
+
+        assert.isEqual(
+            this.tooltipLines[1],
+            '≈ 50 cm, whatever the height',
+            'Did not keep a length that does not scale with height!'
+        )
+    }
+
+    @test()
+    protected static async namesAHoveredConnectionWithoutDetails() {
+        render(<SignalFlowGraph flow={this.flow} />)
+
+        this.hoverConnection('in-right-right')
+
+        assert.isEqualDeep(
+            this.tooltipLines,
+            ['Receptor → Relay · same side'],
+            'Did not name a hovered connection without details!'
+        )
+    }
+
+    @test()
+    protected static async hidesTheDetailsAfterLeavingTheConnection() {
+        render(<SignalFlowGraph flow={this.detailedFlow} />)
+        this.hoverConnection('up-left-right')
+
+        act(() => {
+            lastFakeLateralFlowGraphProps?.onEdgeMouseLeave?.(
+                {} as React.MouseEvent,
+                { id: 'up-left-right' } as Edge
+            )
+        })
+
+        assert.isNull(
+            screen.queryByRole('tooltip'),
+            'Did not hide the details after leaving the connection!'
+        )
+    }
+
+    private static hoverConnection(drawnId: string) {
+        act(() => {
+            lastFakeLateralFlowGraphProps?.onEdgeMouseEnter?.(
+                { clientX: 0, clientY: 0 } as React.MouseEvent,
+                { id: drawnId } as Edge
+            )
+        })
+    }
+
+    private static drawnOpacities(kind: 'nodes' | 'edges') {
+        return (lastFakeLateralFlowGraphProps?.[kind] ?? []).map(
+            ({ id, opacity }) => [id, opacity]
+        )
+    }
+
+    private static get tooltipLines() {
+        return [...screen.getByRole('tooltip').children].map(
+            (line) => line.textContent
+        )
+    }
+
+    private static get detailedFlow(): Flow {
+        return {
+            nodes: this.flow.nodes,
+            edges: [
+                {
+                    id: 'up',
+                    source: 'relay',
+                    target: 'cortex',
+                    side: 'contralateral',
+                    lengthCm: 50,
+                    scalesWithHeight: true,
+                    fibers: [
+                        { name: 'Fast fiber', minMps: 10, maxMps: 50 },
+                        { name: 'Slow fiber', minMps: 1, maxMps: 1 },
+                    ],
+                },
+            ],
+        }
+    }
+
     private static inputToggle(side: 'Left' | 'Right') {
         return screen.getByRole('checkbox', {
             name: side,
         }) as HTMLInputElement
-    }
-
-    private static get hiddenConnections() {
-        return this.idsIn('data-hidden-connections')
-    }
-
-    private static get dimmedStructures() {
-        return this.idsIn('data-dimmed-structures')
-    }
-
-    private static idsIn(attribute: string) {
-        const value = document
-            .querySelector('.signal-flow')!
-            .getAttribute(attribute)!
-
-        return value.split(' ').filter(Boolean)
     }
 
     private static get flow(): Flow {
