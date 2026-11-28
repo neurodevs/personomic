@@ -1,10 +1,14 @@
 import React from 'react'
 
 import SignalFlowGraph, {
+    cmFromFeetAndInches,
     Connection,
     Fiber,
+    feetAndInchesOf,
     Flow,
+    hasLengths,
     referenceHeightCm,
+    Units,
 } from '../components/SignalFlowGraph'
 
 export interface ModelsViewProps {
@@ -13,9 +17,13 @@ export interface ModelsViewProps {
 }
 
 const ModelsView: React.FC<ModelsViewProps> = ({ model, onModelChange }) => {
-    const { flow, heightCm } = model
+    const { flow, heightCm, units } = model
 
-    const hasLengths = flow.edges.some(({ lengthCm }) => lengthCm !== undefined)
+    const changeHeight = (nextHeightCm: number) =>
+        onModelChange({
+            ...model,
+            heightCm: nextHeightCm > 0 ? nextHeightCm : referenceHeightCm,
+        })
 
     const applyFlowTemplate = (id: TemplateId) =>
         onModelChange({ ...model, flow: flowTemplates[id].flow })
@@ -27,14 +35,21 @@ const ModelsView: React.FC<ModelsViewProps> = ({ model, onModelChange }) => {
                 <p className="models__intro">
                     How a signal is thought to travel between structures,
                     mirrored on both sides. Each connection stays on its side,
-                    crosses the midline, or reaches both sides. Turn off a side
-                    to hide every signal that starts there, such as a touch on
-                    that side of the body.
+                    crosses the midline, or reaches both sides. In the graph's
+                    settings, turn off a side to hide every signal that starts
+                    there, such as a touch on that side of the body.
                 </p>
                 {flow.nodes.length === 0 ? (
                     <p className="models__empty">No structures yet.</p>
                 ) : (
-                    <SignalFlowGraph flow={flow} heightCm={heightCm} />
+                    <SignalFlowGraph
+                        flow={flow}
+                        heightCm={heightCm}
+                        units={units}
+                        onUnitsChange={(next) =>
+                            onModelChange({ ...model, units: next })
+                        }
+                    />
                 )}
                 <div className="models__actions">
                     <select
@@ -52,24 +67,28 @@ const ModelsView: React.FC<ModelsViewProps> = ({ model, onModelChange }) => {
                             </option>
                         ))}
                     </select>
-                    {hasLengths && (
+                    {hasLengths(flow) && (
                         <>
-                            <label className="models__height">
-                                Height (cm)
-                                <input
-                                    type="number"
-                                    min={1}
-                                    value={heightCm}
-                                    onChange={(change) =>
-                                        onModelChange({
-                                            ...model,
-                                            heightCm:
-                                                Number(change.target.value) ||
-                                                referenceHeightCm,
-                                        })
-                                    }
+                            {units === 'imperial' ? (
+                                <FeetAndInchesFields
+                                    heightCm={heightCm}
+                                    onChange={changeHeight}
                                 />
-                            </label>
+                            ) : (
+                                <label className="models__height">
+                                    Height (cm)
+                                    <input
+                                        type="number"
+                                        min={1}
+                                        value={heightCm}
+                                        onChange={(change) =>
+                                            changeHeight(
+                                                Number(change.target.value)
+                                            )
+                                        }
+                                    />
+                                </label>
+                            )}
                             <span className="models__hint">
                                 Hover a connection for its estimated length and
                                 conduction times
@@ -84,14 +103,58 @@ const ModelsView: React.FC<ModelsViewProps> = ({ model, onModelChange }) => {
 
 export default ModelsView
 
+const FeetAndInchesFields: React.FC<FeetAndInchesFieldsProps> = ({
+    heightCm,
+    onChange,
+}) => {
+    const { feet, inches } = feetAndInchesOf(heightCm)
+
+    return (
+        <span className="models__height">
+            Height
+            <input
+                type="number"
+                min={0}
+                aria-label="Height (ft)"
+                value={feet}
+                onChange={(change) =>
+                    onChange(
+                        cmFromFeetAndInches(Number(change.target.value), inches)
+                    )
+                }
+            />
+            ft
+            <input
+                type="number"
+                min={0}
+                aria-label="Height (in)"
+                value={inches}
+                onChange={(change) =>
+                    onChange(
+                        cmFromFeetAndInches(feet, Number(change.target.value))
+                    )
+                }
+            />
+            in
+        </span>
+    )
+}
+
+interface FeetAndInchesFieldsProps {
+    heightCm: number
+    onChange: (heightCm: number) => void
+}
+
 export interface Model {
     flow: Flow
     heightCm: number
+    units: Units
 }
 
 export const emptyModel: Model = {
     flow: { nodes: [], edges: [] },
     heightCm: referenceHeightCm,
+    units: 'metric',
 }
 
 type TemplateId = 'cTactileAfferent'

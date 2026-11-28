@@ -6,18 +6,27 @@ import {
     LateralizedEdge,
     SimpleNode,
 } from '@neurodevs/react-connectivity-graphs/build/exports.js'
-import React, { useMemo, useRef, useState } from 'react'
+import React, { useId, useMemo, useRef, useState } from 'react'
+
+import { SettingsIcon } from './DevicePanel'
 
 export interface SignalFlowGraphProps {
     flow: Flow
     heightCm?: number
+    units?: Units
+    onUnitsChange?: (units: Units) => void
 }
 
 const SignalFlowGraph: React.FC<SignalFlowGraphProps> = ({
     flow,
     heightCm = referenceHeightCm,
+    units = 'metric',
+    onUnitsChange,
 }) => {
     const { nodes, edges } = flow
+
+    const unitsName = useId()
+    const [areSettingsOpen, setAreSettingsOpen] = useState(false)
 
     const cardRef = useRef<HTMLDivElement>(null)
     const [inputSides, setInputSides] = useState<Record<Side, boolean>>({
@@ -54,24 +63,66 @@ const SignalFlowGraph: React.FC<SignalFlowGraphProps> = ({
 
     return (
         <div className="signal-flow" ref={cardRef}>
-            <fieldset className="signal-flow__inputs">
-                <legend>Show signals that start on the</legend>
-                {sides.map((side) => (
-                    <label key={side} className="signal-flow__input">
-                        <input
-                            type="checkbox"
-                            checked={inputSides[side]}
-                            onChange={(change) =>
-                                setInputSides({
-                                    ...inputSides,
-                                    [side]: change.target.checked,
-                                })
-                            }
-                        />
-                        {sideNames[side]}
-                    </label>
-                ))}
-            </fieldset>
+            <button
+                type="button"
+                className="signal-flow__settings-button"
+                aria-label="Graph settings"
+                aria-expanded={areSettingsOpen}
+                title="Settings"
+                onClick={() => setAreSettingsOpen((wasOpen) => !wasOpen)}
+            >
+                <SettingsIcon />
+            </button>
+            {areSettingsOpen && (
+                <div className="signal-flow__settings">
+                    <fieldset className="signal-flow__setting">
+                        <legend>Show signals that start on the</legend>
+                        {sides.map((side) => (
+                            <label key={side} className="signal-flow__choice">
+                                <input
+                                    type="checkbox"
+                                    checked={inputSides[side]}
+                                    onChange={(change) =>
+                                        setInputSides({
+                                            ...inputSides,
+                                            [side]: change.target.checked,
+                                        })
+                                    }
+                                />
+                                {sideNames[side]}
+                            </label>
+                        ))}
+                    </fieldset>
+                    {hasLengths(flow) && (
+                        <div
+                            role="radiogroup"
+                            aria-labelledby={`${unitsName}-label`}
+                            className="signal-flow__setting"
+                        >
+                            <span
+                                id={`${unitsName}-label`}
+                                className="signal-flow__setting-name"
+                            >
+                                Units
+                            </span>
+                            {allUnits.map((option) => (
+                                <label
+                                    key={option}
+                                    className="signal-flow__choice"
+                                >
+                                    <input
+                                        type="radio"
+                                        name={unitsName}
+                                        checked={units === option}
+                                        onChange={() => onUnitsChange?.(option)}
+                                    />
+                                    {unitNames[option]}
+                                </label>
+                            ))}
+                        </div>
+                    )}
+                </div>
+            )}
             <LateralFlowGraphComponent
                 nodes={drawn.nodes}
                 edges={drawn.edges}
@@ -85,20 +136,23 @@ const SignalFlowGraph: React.FC<SignalFlowGraphProps> = ({
                     className="signal-flow__tooltip"
                     style={{ left: hovered.x + 14, top: hovered.y + 14 }}
                 >
-                    {detailLinesOf(hoveredConnection, nodes, heightCm).map(
-                        (line, index) => (
-                            <div
-                                key={index}
-                                className={
-                                    index === 0
-                                        ? 'signal-flow__tooltip-title'
-                                        : 'signal-flow__tooltip-line'
-                                }
-                            >
-                                {line}
-                            </div>
-                        )
-                    )}
+                    {detailLinesOf(
+                        hoveredConnection,
+                        nodes,
+                        heightCm,
+                        units
+                    ).map((line, index) => (
+                        <div
+                            key={index}
+                            className={
+                                index === 0
+                                    ? 'signal-flow__tooltip-title'
+                                    : 'signal-flow__tooltip-line'
+                            }
+                        >
+                            {line}
+                        </div>
+                    ))}
                 </div>
             )}
         </div>
@@ -126,6 +180,38 @@ export interface Fiber {
 
 export const referenceHeightCm = 175
 
+export type Units = 'metric' | 'imperial'
+
+const allUnits: Units[] = ['metric', 'imperial']
+
+const unitNames: Record<Units, string> = {
+    metric: 'Metric',
+    imperial: 'Imperial',
+}
+
+export const cmPerInch = 2.54
+
+const inchesPerFoot = 12
+
+export function feetAndInchesOf(cm: number) {
+    const totalInches = Math.round(cm / cmPerInch)
+
+    return {
+        feet: Math.floor(totalInches / inchesPerFoot),
+        inches: totalInches % inchesPerFoot,
+    }
+}
+
+export function cmFromFeetAndInches(feet: number, inches: number) {
+    return (feet * inchesPerFoot + inches) * cmPerInch
+}
+
+const feetPerMeter = 3.28084
+
+export function hasLengths(flow: Flow) {
+    return flow.edges.some(({ lengthCm }) => lengthCm !== undefined)
+}
+
 interface HoveredConnection {
     connectionId: string
     x: number
@@ -139,7 +225,8 @@ function connectionIdOf(drawnId: string) {
 function detailLinesOf(
     connection: Connection,
     nodes: SimpleNode[],
-    heightCm: number
+    heightCm: number,
+    units: Units
 ) {
     const {
         source,
@@ -163,20 +250,49 @@ function detailLinesOf(
         : lengthCm
 
     const lengthLine = scalesWithHeight
-        ? `≈ ${Math.round(personLengthCm)} cm for someone ${heightCm} cm tall`
-        : `≈ ${Math.round(personLengthCm)} cm, whatever the height`
+        ? `≈ ${lengthText(personLengthCm, units)} for someone ${heightText(heightCm, units)} tall`
+        : `≈ ${lengthText(personLengthCm, units)}, whatever the height`
 
     return [
         title,
         lengthLine,
         ...fibers.map(
             ({ name, minMps, maxMps }) =>
-                `${name} · ${rangeText(minMps, maxMps)} m/s · ${rangeText(
+                `${name} · ${speedRangeText(minMps, maxMps, units)} · ${rangeText(
                     msToTravel(personLengthCm, maxMps),
                     msToTravel(personLengthCm, minMps)
                 )} ms`
         ),
     ]
+}
+
+function lengthText(cm: number, units: Units) {
+    return units === 'imperial'
+        ? `${Math.round(cm / cmPerInch)} in`
+        : `${Math.round(cm)} cm`
+}
+
+function heightText(cm: number, units: Units) {
+    if (units === 'metric') {
+        return `${Math.round(cm)} cm`
+    }
+
+    const { feet, inches } = feetAndInchesOf(cm)
+
+    return `${feet}'${inches}"`
+}
+
+function speedRangeText(minMps: number, maxMps: number, units: Units) {
+    if (units === 'metric') {
+        return `${rangeText(minMps, maxMps)} m/s`
+    }
+
+    const feetPerSecond = (mps: number) => {
+        const fps = mps * feetPerMeter
+        return fps < 10 ? Number(fps.toFixed(1)) : Math.round(fps)
+    }
+
+    return `${rangeText(feetPerSecond(minMps), feetPerSecond(maxMps))} ft/s`
 }
 
 function msToTravel(lengthCm: number, speedMps: number) {

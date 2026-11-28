@@ -165,6 +165,73 @@ export default class ModelsViewTest extends AbstractPackageTest {
         )
     }
 
+    @test()
+    protected static async switchesToImperialFromTheGraphSettings() {
+        this.render()
+
+        this.useImperialUnits()
+
+        assert.isEqual(
+            this.latestModel.units,
+            'imperial',
+            'Did not switch to imperial from the graph settings!'
+        )
+    }
+
+    @test()
+    protected static async showsTheHeightInFeetAndInchesWithImperialUnits() {
+        this.render()
+
+        this.useImperialUnits()
+
+        assert.isEqualDeep(
+            [this.heightField('ft'), this.heightField('in')].map(
+                (field) => field.value
+            ),
+            ['5', '9'],
+            'Did not show the height in feet and inches with imperial units!'
+        )
+    }
+
+    @test()
+    protected static async keepsAHeightEnteredInFeetAndInchesAsCentimeters() {
+        this.render()
+        this.useImperialUnits()
+
+        fireEvent.change(this.heightField('in'), { target: { value: '10' } })
+
+        assert.isTrue(
+            Math.abs(this.latestModel.heightCm - 177.8) < 0.01,
+            'Did not keep a height entered in feet and inches as centimeters!'
+        )
+    }
+
+    @test()
+    protected static async carriesTwelveInchesOverToTheNextFoot() {
+        this.render()
+        this.useImperialUnits()
+
+        fireEvent.change(this.heightField('in'), { target: { value: '12' } })
+
+        assert.isEqualDeep(
+            [this.heightField('ft'), this.heightField('in')].map(
+                (field) => field.value
+            ),
+            ['6', '0'],
+            'Did not carry twelve inches over to the next foot!'
+        )
+    }
+
+    private static heightField(unit: 'ft' | 'in') {
+        return screen.getByLabelText(`Height (${unit})`) as HTMLInputElement
+    }
+
+    private static useImperialUnits() {
+        this.choose('Flow template', 'cTactileAfferent')
+        fireEvent.click(screen.getByRole('button', { name: 'Graph settings' }))
+        fireEvent.click(screen.getByRole('radio', { name: 'Imperial' }))
+    }
+
     private static connectionsFrom(sources: string[]) {
         return this.latestModel.flow.edges
             .filter(({ source }) => sources.includes(source))

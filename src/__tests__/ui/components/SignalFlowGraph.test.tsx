@@ -162,6 +162,7 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
     @test()
     protected static async explainsTheTogglesAsWhereSignalsStart() {
         render(<SignalFlowGraph flow={this.flow} />)
+        this.openSettings()
 
         assert.isTrue(
             screen.queryByRole('group', {
@@ -308,7 +309,140 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
         }
     }
 
+    @test()
+    protected static async keepsSettingsClosedUntilTheGearIsChosen() {
+        render(<SignalFlowGraph flow={this.flow} />)
+
+        assert.isTrue(
+            this.settingsButton.getAttribute('aria-expanded') === 'false' &&
+                screen.queryByRole('checkbox', { name: 'Left' }) === null,
+            'Did not keep settings closed until the gear was chosen!'
+        )
+    }
+
+    @test()
+    protected static async opensSettingsWithTheGear() {
+        render(<SignalFlowGraph flow={this.flow} />)
+
+        fireEvent.click(this.settingsButton)
+
+        assert.isTrue(
+            this.settingsButton.getAttribute('aria-expanded') === 'true' &&
+                screen.queryByRole('checkbox', { name: 'Left' }) !== null,
+            'Did not open settings with the gear!'
+        )
+    }
+
+    @test()
+    protected static async closesSettingsWithTheGear() {
+        render(<SignalFlowGraph flow={this.flow} />)
+        fireEvent.click(this.settingsButton)
+
+        fireEvent.click(this.settingsButton)
+
+        assert.isNull(
+            screen.queryByRole('checkbox', { name: 'Left' }),
+            'Did not close settings with the gear!'
+        )
+    }
+
+    @test()
+    protected static async offersMetricAndImperialUnitsForLengths() {
+        render(<SignalFlowGraph flow={this.detailedFlow} />)
+        this.openSettings()
+
+        assert.isEqualDeep(
+            [this.unitChoice('Metric'), this.unitChoice('Imperial')].map(
+                (choice) => choice.checked
+            ),
+            [true, false],
+            'Did not offer metric and imperial units for lengths!'
+        )
+    }
+
+    @test()
+    protected static async offersNoUnitsWithoutLengths() {
+        render(<SignalFlowGraph flow={this.flow} />)
+        this.openSettings()
+
+        assert.isNull(
+            screen.queryByRole('radiogroup', { name: 'Units' }),
+            'Offered units without lengths!'
+        )
+    }
+
+    @test()
+    protected static async reportsTheChosenUnits() {
+        let chosen: string | undefined
+        render(
+            <SignalFlowGraph
+                flow={this.detailedFlow}
+                onUnitsChange={(units) => (chosen = units)}
+            />
+        )
+        this.openSettings()
+
+        fireEvent.click(this.unitChoice('Imperial'))
+
+        assert.isEqual(chosen, 'imperial', 'Did not report the chosen units!')
+    }
+
+    @test()
+    protected static async showsTheDetailsOfAHoveredConnectionInImperial() {
+        render(
+            <SignalFlowGraph
+                flow={this.detailedFlow}
+                heightCm={210}
+                units="imperial"
+            />
+        )
+
+        this.hoverConnection('up-left-right')
+
+        assert.isEqualDeep(
+            this.tooltipLines,
+            [
+                'Relay → Cortex · crosses midline',
+                '≈ 24 in for someone 6\'11" tall',
+                'Fast fiber · 33–164 ft/s · 12–60 ms',
+                'Slow fiber · 3.3 ft/s · 600 ms',
+            ],
+            'Did not show the details of a hovered connection in imperial!'
+        )
+    }
+
+    @test()
+    protected static async keepsUnscaledLengthsInImperial() {
+        const flow = this.detailedFlow
+        flow.edges[0] = { ...flow.edges[0], scalesWithHeight: false }
+        render(<SignalFlowGraph flow={flow} units="imperial" />)
+
+        this.hoverConnection('up-left-right')
+
+        assert.isEqual(
+            this.tooltipLines[1],
+            '≈ 20 in, whatever the height',
+            'Did not keep an unscaled length in imperial!'
+        )
+    }
+
+    private static get settingsButton() {
+        return screen.getByRole('button', { name: 'Graph settings' })
+    }
+
+    private static openSettings() {
+        if (this.settingsButton.getAttribute('aria-expanded') !== 'true') {
+            fireEvent.click(this.settingsButton)
+        }
+    }
+
+    private static unitChoice(name: 'Metric' | 'Imperial') {
+        return screen.getByRole('radio', { name }) as HTMLInputElement
+    }
+
     private static inputToggle(side: 'Left' | 'Right') {
+        this.openSettings()
+
         return screen.getByRole('checkbox', {
             name: side,
         }) as HTMLInputElement
