@@ -399,11 +399,19 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
             timeMs,
             arrivalMs,
         }: RouteRow,
-        key: string
+        key: string,
+        { indentPx, guides }: RowLayout
     ) => (
         <tr key={`${key}-${connection.id}-${side ?? 'both'}-${fiberIndex}`}>
             {fiberIndex === 0 && (
-                <td rowSpan={fiberCount} className="conduction__connection">
+                <td
+                    rowSpan={fiberCount}
+                    className="conduction__connection"
+                    style={{
+                        paddingLeft: `${indentPx}px`,
+                        ...guideStyleOf(guides),
+                    }}
+                >
                     {connectionNameOf(connection)}
                     {connection.side !== 'ipsilateral' && (
                         <>
@@ -483,8 +491,12 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
         toggle,
         label,
         totals,
+        guides,
+        arrowPx,
     }: {
         key: string
+        guides: number[]
+        arrowPx: number
         className: string
         toggle: { isOpen: boolean; onToggle: () => void }
         label: string
@@ -514,6 +526,12 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
                     colSpan={showsTotals ? 3 : columnCount}
                     scope="colgroup"
                     className={className}
+                    style={{
+                        ...guideStyleOf(
+                            guides,
+                            toggle.isOpen ? arrowPx : undefined
+                        ),
+                    }}
                 >
                     <button
                         type="button"
@@ -537,10 +555,22 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
         )
     }
 
-    const totalView = (route: Route, rows: RouteRow[], key: string) =>
+    const totalView = (
+        route: Route,
+        rows: RouteRow[],
+        key: string,
+        { indentPx, guides }: RowLayout
+    ) =>
         canTotal(route, rows) && (
             <tr key={`${key}-total`} className="conduction__total">
-                <th colSpan={3} scope="row">
+                <th
+                    colSpan={3}
+                    scope="row"
+                    style={{
+                        paddingLeft: `${indentPx}px`,
+                        ...guideStyleOf(guides),
+                    }}
+                >
                     Total
                 </th>
                 <td className="conduction__number">
@@ -559,18 +589,31 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
     const singleRouteTotalsOf = (routes: Route[]) =>
         routes.length === 1 ? routeTotalsOf(routes[0], heightCm) : undefined
 
-    const routesView = (routes: Route[], parentKey: string, isNested = false) =>
+    const routesView = (
+        routes: Route[],
+        parentKey: string,
+        isNested: boolean,
+        guides: number[]
+    ) =>
         routes.flatMap((route, routeIndex) => {
             const { shared, branches } = routePartsOf(route, heightCm)
             const hasHeading = routes.length > 1
             const key = `${parentKey}/${routeIndex}`
             const routeToggle = toggleOf(key)
             const isRouteOpen = !hasHeading || routeToggle.isOpen
+            const indentPx =
+                (isNested ? siteLabelIndentPx : startLabelIndentPx) +
+                (hasHeading ? headingStepPx : 0)
+            const arrowPx = isNested ? nestedRouteArrowPx : routeArrowPx
+            const rowGuides = hasHeading ? [...guides, arrowPx] : guides
+            const rowLayout = { indentPx, guides: rowGuides }
 
             return [
                 hasHeading &&
                     headingRowView({
                         key: `${key}-to`,
+                        guides,
+                        arrowPx,
                         className: isNested
                             ? 'conduction__route conduction__route--nested'
                             : 'conduction__route',
@@ -580,7 +623,7 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
                     }),
                 ...(isRouteOpen
                     ? [
-                          ...shared.map((row) => rowView(row, key)),
+                          ...shared.map((row) => rowView(row, key, rowLayout)),
                           ...(branches
                               ? branches.flatMap(({ side, rows }) => [
                                     <tr key={`${key}-${side}`}>
@@ -588,18 +631,24 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
                                             colSpan={columnCount}
                                             scope="colgroup"
                                             className="conduction__side"
+                                            style={{
+                                                ...guideStyleOf(rowGuides),
+                                            }}
                                         >
                                             {`${sideNames[side]} side`}
                                         </th>
                                     </tr>,
-                                    ...rows.map((row) => rowView(row, key)),
+                                    ...rows.map((row) =>
+                                        rowView(row, key, rowLayout)
+                                    ),
                                     totalView(
                                         route,
                                         [...shared, ...rows],
-                                        `${key}-${side}`
+                                        `${key}-${side}`,
+                                        rowLayout
                                     ),
                                 ])
-                              : [totalView(route, shared, key)]),
+                              : [totalView(route, shared, key, rowLayout)]),
                       ]
                     : []),
             ]
@@ -642,13 +691,17 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
                             >
                                 {headingRowView({
                                     key: 'start',
+                                    guides: [],
+                                    arrowPx: startArrowPx,
                                     className: 'conduction__start',
                                     toggle: groupToggle,
                                     label: labelOf(input),
                                     totals: singleRouteTotalsOf(routes),
                                 })}
                                 {groupToggle.isOpen &&
-                                    routesView(routes, input)}
+                                    routesView(routes, input, false, [
+                                        startArrowPx,
+                                    ])}
                             </tbody>
                         )
                     }
@@ -657,6 +710,8 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
                         <tbody key={group.key} className="conduction__group">
                             {headingRowView({
                                 key: 'stream',
+                                guides: [],
+                                arrowPx: startArrowPx,
                                 className: 'conduction__start',
                                 toggle: groupToggle,
                                 label: group.stream,
@@ -669,6 +724,8 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
                                     return [
                                         headingRowView({
                                             key: siteKey,
+                                            guides: [startArrowPx],
+                                            arrowPx: siteArrowPx,
                                             className: 'conduction__site',
                                             toggle: siteToggle,
                                             label:
@@ -678,7 +735,12 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
                                             totals: singleRouteTotalsOf(routes),
                                         }),
                                         ...(siteToggle.isOpen
-                                            ? routesView(routes, siteKey, true)
+                                            ? routesView(
+                                                  routes,
+                                                  siteKey,
+                                                  true,
+                                                  [startArrowPx, siteArrowPx]
+                                              )
                                             : []),
                                     ]
                                 })}
@@ -698,6 +760,47 @@ interface ConductionTableProps {
 }
 
 const notShown = '—'
+
+const startLabelIndentPx = 36
+const headingStepPx = 16
+const siteLabelIndentPx = startLabelIndentPx + headingStepPx
+const startArrowPx = 24
+const siteArrowPx = startArrowPx + headingStepPx
+const routeArrowPx = siteArrowPx
+const nestedRouteArrowPx = siteArrowPx + headingStepPx
+
+function guideStyleOf(guides: number[], openArrowPx?: number): GuideStyle {
+    const lines = [
+        ...guides.map((px) => ({ px, size: '1px 100%', y: '0px' })),
+        ...(openArrowPx === undefined
+            ? []
+            : [{ px: openArrowPx, size: '1px 50%', y: '100%' }]),
+    ]
+
+    if (lines.length === 0) {
+        return {}
+    }
+
+    const style: GuideStyle = {
+        '--guide-images': lines.map(() => guideLine).join(', '),
+        '--guide-sizes': lines.map(({ size }) => size).join(', '),
+        '--guide-positions': lines
+            .map(({ px, y }) => `${px}px ${y}`)
+            .join(', '),
+    }
+
+    return style
+}
+
+type GuideStyle = Partial<Record<`--guide-${string}`, string>>
+
+interface RowLayout {
+    indentPx: number
+    guides: number[]
+}
+
+const guideLine =
+    'repeating-linear-gradient(to bottom, var(--border-strong) 0 3px, transparent 3px 6px)'
 
 function lengthEstimateOf(
     connection: Connection,

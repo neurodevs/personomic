@@ -1478,6 +1478,86 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async indentsConnectionsToTheirHeading() {
+        render(<SignalFlowGraph flow={this.streamFlow} />)
+        fireEvent.click(this.estimateToggle('C-tactile'))
+        fireEvent.click(this.estimateToggle('CC → Re'))
+
+        assert.isEqualDeep(
+            ['CC → Re', 'Total'].map(
+                (text) =>
+                    screen.getByText(text, { selector: 'td, th' }).style
+                        .paddingLeft
+            ),
+            ['52px', '52px'],
+            'Did not indent connections to their heading!'
+        )
+    }
+
+    @test()
+    protected static async dropsALineFromEachOpenToggleThroughItsRows() {
+        render(<SignalFlowGraph flow={this.streamFlow} />)
+        fireEvent.click(this.estimateToggle('C-tactile'))
+        fireEvent.click(this.estimateToggle('CC → Re'))
+
+        const positionsOf = (text: string, selector: string) =>
+            screen
+                .getByText(text, { selector })
+                .closest('td, th') as HTMLElement
+
+        assert.isEqualDeep(
+            {
+                stream: this.guidePositions(
+                    this.estimateToggle('C-tactile').closest('th')!
+                ),
+                site: this.guidePositions(
+                    this.estimateToggle('CC → Re').closest('th')!
+                ),
+                connection: this.guidePositions(positionsOf('CC → Re', 'td')),
+                total: this.guidePositions(positionsOf('Total', 'th')),
+            },
+            {
+                stream: ['24px 100%'],
+                site: ['24px 0px', '40px 100%'],
+                connection: ['24px 0px', '40px 0px'],
+                total: ['24px 0px', '40px 0px'],
+            },
+            'Did not drop a line from each open toggle through its rows!'
+        )
+    }
+
+    @test()
+    protected static async drawsNoLineFromAClosedToggle() {
+        render(<SignalFlowGraph flow={this.streamFlow} />)
+
+        assert.isEqualDeep(
+            this.guidePositions(
+                this.estimateToggle('C-tactile').closest('th')!
+            ),
+            [],
+            'Drew a line from a closed toggle!'
+        )
+    }
+
+    private static guidePositions(cell: HTMLElement) {
+        const positions = cell.style.getPropertyValue('--guide-positions')
+        return positions ? positions.split(/,\s*/) : []
+    }
+
+    @test()
+    protected static async indentsConnectionsUnderAStartingPoint() {
+        render(<SignalFlowGraph flow={this.chainFlow} />)
+
+        fireEvent.click(this.estimateToggle('Receptor'))
+
+        assert.isEqualDeep(
+            screen.getByText('R → Re', { selector: 'td' }).style.paddingLeft,
+            '36px',
+            'Did not indent connections under a starting point!'
+        )
+    }
+
+    @test()
     protected static async namesASiteWithSeveralRoutesByItsStart() {
         const flow = this.streamFlow
         flow.nodes.push({ id: 'cortex', label: 'Cortex', abbreviation: 'Cx' })

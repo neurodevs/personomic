@@ -3383,7 +3383,7 @@ input.event-markers__name,
 .conduction__total td {
   padding-top: 8px;
   padding-bottom: 14px;
-  border-top: 1px dashed var(--border-strong);
+  border-top: 1px solid color-mix(in srgb, var(--text-muted) 50%, var(--border));
   color: var(--text-primary);
   font-weight: 600;
   text-align: left;
@@ -3472,4 +3472,12 @@ input.event-markers__name,
 
 .conduction__route--nested .conduction__toggle {
   padding-left: 32px;
+}
+
+.conduction__table th,
+.conduction__table td {
+  background-image: var(--guide-images, none);
+  background-size: var(--guide-sizes, auto);
+  background-position: var(--guide-positions, 0 0);
+  background-repeat: no-repeat;
 }
