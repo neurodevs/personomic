@@ -1517,12 +1517,29 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
                 total: this.guidePositions(positionsOf('Total', 'th')),
             },
             {
-                stream: ['24px 100%'],
-                site: ['24px 0px', '40px 100%'],
-                connection: ['24px 0px', '40px 0px'],
-                total: ['24px 0px', '40px 0px'],
+                stream: ['23px 100%'],
+                site: ['23px 0px', '39px 100%'],
+                connection: ['23px 0px', '39px 0px'],
+                total: ['23px 0px', '39px 0px'],
             },
             'Did not drop a line from each open toggle through its rows!'
+        )
+    }
+
+    @test()
+    protected static async startsEachLineAtTheTipOfItsOpenToggle() {
+        render(<SignalFlowGraph flow={this.streamFlow} />)
+        fireEvent.click(this.estimateToggle('C-tactile'))
+        fireEvent.click(this.estimateToggle('CC → Re'))
+
+        assert.isEqualDeep(
+            ['C-tactile', 'CC → Re'].map((name) =>
+                this.estimateToggle(name)
+                    .closest('th')!
+                    .style.getPropertyValue('--guide-sizes')
+            ),
+            ['1px 10px', '1px 100%, 1px 8px'],
+            'Did not start each line at the tip of its open toggle!'
         )
     }
 

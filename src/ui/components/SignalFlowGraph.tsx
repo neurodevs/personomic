@@ -764,17 +764,25 @@ const notShown = '—'
 const startLabelIndentPx = 36
 const headingStepPx = 16
 const siteLabelIndentPx = startLabelIndentPx + headingStepPx
-const startArrowPx = 24
+const startArrowPx = 23
 const siteArrowPx = startArrowPx + headingStepPx
 const routeArrowPx = siteArrowPx
 const nestedRouteArrowPx = siteArrowPx + headingStepPx
+const startArrowTipAboveRowBottomPx = 10
+const nestedArrowTipAboveRowBottomPx = 8
 
 function guideStyleOf(guides: number[], openArrowPx?: number): GuideStyle {
     const lines = [
         ...guides.map((px) => ({ px, size: '1px 100%', y: '0px' })),
         ...(openArrowPx === undefined
             ? []
-            : [{ px: openArrowPx, size: '1px 50%', y: '100%' }]),
+            : [
+                  {
+                      px: openArrowPx,
+                      size: `1px ${openArrowPx === startArrowPx ? startArrowTipAboveRowBottomPx : nestedArrowTipAboveRowBottomPx}px`,
+                      y: '100%',
+                  },
+              ]),
     ]
 
     if (lines.length === 0) {
