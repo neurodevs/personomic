@@ -1522,11 +1522,11 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
                 connection: ['23px 0px', '39px 0px'],
                 total: [
                     '23px 0px',
-                    '23px calc(100% - 7px)',
-                    '23px calc(100% - 6px)',
+                    '23px 12px',
+                    '23px 15px',
                     '39px 0px',
-                    '39px calc(100% - 7px)',
-                    '39px calc(100% - 6px)',
+                    '39px 12px',
+                    '39px 15px',
                 ],
             },
             'Did not drop a line from each open toggle through its rows!'
@@ -1662,12 +1662,63 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
                 style.getPropertyValue('--guide-sizes'),
                 style.getPropertyValue('--guide-positions'),
             ],
-            [
-                '1px calc(100% - 10px), 1px 3px, 7px 1px',
-                '23px 0px, 23px calc(100% - 7px), 23px calc(100% - 6px)',
-            ],
+            ['1px 12px, 1px 3px, 7px 1px', '23px 0px, 23px 12px, 23px 15px'],
             'Did not keep the pieces of a foot from overlapping!'
         )
+    }
+
+    @test()
+    protected static async levelsAFootWithTheToggleOfAClosedSite() {
+        render(<SignalFlowGraph flow={this.streamFlow} />)
+
+        fireEvent.click(this.estimateToggle('C-tactile'))
+        const compact = this.footHeightOf('CC → Re')
+        fireEvent.click(this.estimateToggle('CL → Re'))
+
+        assert.isEqualDeep(
+            [compact, this.footHeightOf('CC → Re')],
+            ['17px', '29px'],
+            'Did not level a foot with the toggle of a closed site!'
+        )
+    }
+
+    @test()
+    protected static async levelsAFootWithTheToggleOfAClosedRoute() {
+        render(<SignalFlowGraph flow={this.branchingFlow} />)
+
+        fireEvent.click(this.estimateToggle('Receptor'))
+        const compact = this.footHeightOf('to Cortex')
+        fireEvent.click(this.estimateToggle('to Relay'))
+
+        assert.isEqualDeep(
+            [compact, this.footHeightOf('to Cortex')],
+            ['16px', '28px'],
+            'Did not level a foot with the toggle of a closed route!'
+        )
+    }
+
+    @test()
+    protected static async centersAFootOnTheLastConnectionWithoutATotal() {
+        this.renderExpanded(<SignalFlowGraph flow={this.detailedFlow} />)
+
+        const { style } = this.estimateTableRows[1].cells[0]
+
+        assert.isEqualDeep(
+            [
+                style.getPropertyValue('--guide-sizes'),
+                style.getPropertyValue('--guide-positions'),
+            ],
+            [
+                '1px calc(50% - 3.5px), 1px 3px, 7px 1px',
+                '23px 0px, 23px calc(50% - 2px), 23px 50%',
+            ],
+            'Did not center a foot on the last connection without a total!'
+        )
+    }
+
+    private static footHeightOf(name: string) {
+        const cell = this.estimateToggle(name).closest('th')!
+        return this.guidePositions(cell).at(-1)?.split(' ')[1]
     }
 
     @test()

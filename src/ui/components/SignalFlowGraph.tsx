@@ -505,6 +505,10 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
         totals?: RouteTotal[]
     }) => {
         const showsTotals = !toggle.isOpen && totals !== undefined
+        const footTopPx =
+            (className === 'conduction__site'
+                ? siteMiddleTopPx
+                : routeMiddleTopPx) + (isSpaced ? spaceAboveHeadingPx : 0)
         const totalCell = (textOf: (total: RouteTotal) => string) => (
             <td className="conduction__number">
                 {totals?.map((total) =>
@@ -537,8 +541,10 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
                     className={className}
                     style={{
                         ...(toggle.isOpen
-                            ? guideStyleOf(passingThrough(guides), arrowPx)
-                            : guideStyleOf(guides)),
+                            ? guideStyleOf(passingThrough(guides), {
+                                  openArrowPx: arrowPx,
+                              })
+                            : guideStyleOf(guides, { footTopPx })),
                     }}
                 >
                     <button
@@ -576,7 +582,9 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
                     scope="row"
                     style={{
                         paddingLeft: `${indentPx}px`,
-                        ...guideStyleOf(guides),
+                        ...guideStyleOf(guides, {
+                            footTopPx: totalMiddleTopPx,
+                        }),
                     }}
                 >
                     Total
@@ -859,8 +867,11 @@ function passingThrough(guides: Guide[]) {
     return guides.map(({ px }) => ({ px, ends: false }))
 }
 
-function guideStyleOf(guides: Guide[], openArrowPx?: number): GuideStyle {
-    const lines = guides.flatMap(guideLinesOf)
+function guideStyleOf(
+    guides: Guide[],
+    { openArrowPx, footTopPx }: GuideRow = {}
+): GuideStyle {
+    const lines = guides.flatMap((guide) => guideLinesOf(guide, footTopPx))
 
     if (openArrowPx !== undefined) {
         const tipPx =
@@ -901,38 +912,62 @@ interface Guide {
     ends: boolean
 }
 
-function guideLinesOf({ px, ends }: Guide) {
+interface GuideRow {
+    openArrowPx?: number
+    footTopPx?: number
+}
+
+function guideLinesOf({ px, ends }: Guide, footTopPx?: number) {
     if (!ends) {
         return [
             { image: dashedLine, size: '1px 100%', position: `${px}px 0px` },
         ]
     }
 
-    const capBottomPx = footAboveRowBottomPx + footThicknessPx
-    const capTopPx = capBottomPx + capHeightPx
+    const { lineHeight, capTop, footTop } = footPlacementOf(footTopPx)
 
     return [
         {
             image: dashedLine,
-            size: `1px calc(100% - ${capTopPx}px)`,
+            size: `1px ${lineHeight}`,
             position: `${px}px 0px`,
         },
         {
             image: solidLine,
             size: `1px ${capHeightPx}px`,
-            position: `${px}px calc(100% - ${capBottomPx}px)`,
+            position: `${px}px ${capTop}`,
         },
         {
             image: solidLine,
             size: `7px ${footThicknessPx}px`,
-            position: `${px}px calc(100% - ${footAboveRowBottomPx}px)`,
+            position: `${px}px ${footTop}`,
         },
     ]
 }
 
-const footAboveRowBottomPx = 6
+function footPlacementOf(footTopPx?: number) {
+    if (footTopPx === undefined) {
+        return footPlacementAtRowCenter
+    }
+
+    const capTop = `${footTopPx - capHeightPx}px`
+
+    return { lineHeight: capTop, capTop, footTop: `${footTopPx}px` }
+}
+
 const footThicknessPx = 1
 const capHeightPx = 3
+
+const footPlacementAtRowCenter = {
+    lineHeight: `calc(50% - ${footThicknessPx / 2 + capHeightPx}px)`,
+    capTop: `calc(50% - ${(footThicknessPx + capHeightPx) / 2}px)`,
+    footTop: '50%',
+}
+
+const totalMiddleTopPx = 15
+const siteMiddleTopPx = 17
+const routeMiddleTopPx = 16
+const spaceAboveHeadingPx = 12
 
 const solidLine = 'linear-gradient(var(--border-strong), var(--border-strong))'
 
