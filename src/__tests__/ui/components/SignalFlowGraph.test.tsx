@@ -534,7 +534,7 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
 
     @test()
     protected static async tabulatesEachStartingPointWithAverageSpeedsAndTotal() {
-        render(<SignalFlowGraph flow={this.chainFlow} />)
+        this.renderExpanded(<SignalFlowGraph flow={this.chainFlow} />)
 
         assert.isEqualDeep(
             this.estimateRows,
@@ -564,7 +564,7 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
 
     @test()
     protected static async listsEachFiberOfAConnectionWithoutATotal() {
-        render(<SignalFlowGraph flow={this.detailedFlow} />)
+        this.renderExpanded(<SignalFlowGraph flow={this.detailedFlow} />)
 
         assert.isEqualDeep(
             this.estimateRows,
@@ -586,7 +586,9 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
 
     @test()
     protected static async tabulatesInImperialUnits() {
-        render(<SignalFlowGraph flow={this.chainFlow} units="imperial" />)
+        this.renderExpanded(
+            <SignalFlowGraph flow={this.chainFlow} units="imperial" />
+        )
 
         assert.isEqualDeep(
             this.estimateRows[1],
@@ -616,7 +618,7 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
                 { name: 'Fast', isMyelinated: true, minMps: 10, maxMps: 50 },
             ],
         })
-        render(<SignalFlowGraph flow={flow} />)
+        this.renderExpanded(<SignalFlowGraph flow={flow} />)
 
         assert.isEqualDeep(
             this.estimateRows.map(([first]) => first),
@@ -632,7 +634,7 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
 
     @test()
     protected static async tabulatesEachRouteOfABranchingStartWithItsOwnTotal() {
-        render(<SignalFlowGraph flow={this.branchingFlow} />)
+        this.renderExpanded(<SignalFlowGraph flow={this.branchingFlow} />)
 
         assert.isEqualDeep(
             this.estimateRows,
@@ -667,7 +669,7 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
     protected static async namesTheStructuresARoutePassesThrough() {
         const flow = this.chainFlow
         flow.edges.push({ ...flow.edges[1], id: 'skip', source: 'receptor' })
-        render(<SignalFlowGraph flow={flow} />)
+        this.renderExpanded(<SignalFlowGraph flow={flow} />)
 
         assert.isEqualDeep(
             this.estimateRows
@@ -680,7 +682,9 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
 
     @test()
     protected static async showsHowALengthWasEstimatedAndItsSource() {
-        render(<SignalFlowGraph flow={this.chainFlow} heightCm={210} />)
+        this.renderExpanded(
+            <SignalFlowGraph flow={this.chainFlow} heightCm={210} />
+        )
 
         this.openInfo('About the R → Re length')
 
@@ -699,7 +703,7 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
 
     @test()
     protected static async saysWhenALengthHasNoSource() {
-        render(<SignalFlowGraph flow={this.chainFlow} />)
+        this.renderExpanded(<SignalFlowGraph flow={this.chainFlow} />)
 
         this.openInfo('About the Re → Cx length')
 
@@ -716,7 +720,7 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
 
     @test()
     protected static async showsHowASpeedWasEstimatedAndItsSource() {
-        render(<SignalFlowGraph flow={this.chainFlow} />)
+        this.renderExpanded(<SignalFlowGraph flow={this.chainFlow} />)
 
         this.openInfo('About the R → Re Slow speed')
 
@@ -735,7 +739,7 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
 
     @test()
     protected static async showsHowATimeWasWorkedOutAndItsSources() {
-        render(<SignalFlowGraph flow={this.chainFlow} />)
+        this.renderExpanded(<SignalFlowGraph flow={this.chainFlow} />)
 
         this.openInfo('About the R → Re Slow time')
 
@@ -753,7 +757,7 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
 
     @test()
     protected static async saysWhenATimeHasNoEvidence() {
-        render(<SignalFlowGraph flow={this.chainFlow} />)
+        this.renderExpanded(<SignalFlowGraph flow={this.chainFlow} />)
 
         this.openInfo('About the Re → Cx Fast time')
 
@@ -766,7 +770,7 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
 
     @test()
     protected static async linksASourceToItsPage() {
-        render(<SignalFlowGraph flow={this.chainFlow} />)
+        this.renderExpanded(<SignalFlowGraph flow={this.chainFlow} />)
 
         this.openInfo('About the R → Re Slow speed')
 
@@ -784,7 +788,7 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
 
     @test()
     protected static async keepsClickedInfoOpenWhileFocusMovesIntoIt() {
-        render(<SignalFlowGraph flow={this.chainFlow} />)
+        this.renderExpanded(<SignalFlowGraph flow={this.chainFlow} />)
         const button = this.infoButton('About the R → Re Slow speed')
 
         fireEvent.click(button)
@@ -800,7 +804,7 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
 
     @test()
     protected static async closesClickedInfoWhenFocusLeavesIt() {
-        render(<SignalFlowGraph flow={this.chainFlow} />)
+        this.renderExpanded(<SignalFlowGraph flow={this.chainFlow} />)
         const button = this.infoButton('About the R → Re Slow speed')
 
         fireEvent.click(button)
@@ -814,7 +818,7 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
 
     @test()
     protected static async closesClickedInfoWhenFocusLeavesItsLink() {
-        render(<SignalFlowGraph flow={this.chainFlow} />)
+        this.renderExpanded(<SignalFlowGraph flow={this.chainFlow} />)
         const button = this.infoButton('About the R → Re Slow speed')
         fireEvent.click(button)
         const link = screen.getByRole('link', { name: /Vallbo/ })
@@ -830,7 +834,9 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
 
     @test()
     protected static async showsInfoInImperialUnits() {
-        render(<SignalFlowGraph flow={this.chainFlow} units="imperial" />)
+        this.renderExpanded(
+            <SignalFlowGraph flow={this.chainFlow} units="imperial" />
+        )
 
         this.openInfo('About the R → Re Slow time')
 
@@ -843,7 +849,7 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
 
     @test()
     protected static async hidesInfoUntilAsked() {
-        render(<SignalFlowGraph flow={this.chainFlow} />)
+        this.renderExpanded(<SignalFlowGraph flow={this.chainFlow} />)
 
         assert.isTrue(
             screen.queryByRole('tooltip') === null,
@@ -853,7 +859,7 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
 
     @test()
     protected static async hidesInfoAfterLeavingTheButton() {
-        render(<SignalFlowGraph flow={this.chainFlow} />)
+        this.renderExpanded(<SignalFlowGraph flow={this.chainFlow} />)
         const button = this.infoButton('About the R → Re length')
 
         fireEvent.mouseEnter(button)
@@ -867,7 +873,7 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
 
     @test()
     protected static async keepsClickedInfoOpenAfterLeavingTheButton() {
-        render(<SignalFlowGraph flow={this.chainFlow} />)
+        this.renderExpanded(<SignalFlowGraph flow={this.chainFlow} />)
         const button = this.infoButton('About the R → Re length')
 
         fireEvent.click(button)
@@ -897,6 +903,141 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
                     `${row.querySelector('dt')?.textContent}: ${row.querySelector('dd')?.textContent}`
             ),
         ]
+    }
+
+    @test()
+    protected static async collapsesEstimatesToStartingPointsAtFirst() {
+        render(<SignalFlowGraph flow={this.branchingFlow} />)
+
+        assert.isEqualDeep(
+            this.estimateRows,
+            [['Receptor[6]']],
+            'Did not collapse estimates to starting points at first!'
+        )
+    }
+
+    @test()
+    protected static async expandsAStartingPointWithOneRouteToItsConnections() {
+        render(<SignalFlowGraph flow={this.chainFlow} />)
+
+        fireEvent.click(this.estimateToggle('Receptor'))
+
+        assert.isEqualDeep(
+            this.estimateRows.map(([first]) => first),
+            ['Receptor[6]', 'R → Re', 'Re → Cx crosses midline', 'Total[3]'],
+            'Did not expand a starting point with one route to its connections!'
+        )
+    }
+
+    @test()
+    protected static async expandsAStartingPointWithRoutesToTheRoutes() {
+        render(<SignalFlowGraph flow={this.branchingFlow} />)
+
+        fireEvent.click(this.estimateToggle('Receptor'))
+
+        assert.isEqualDeep(
+            this.estimateRows,
+            [['Receptor[6]'], ['to Relay[6]'], ['to Cortex[6]']],
+            'Did not expand a starting point with routes to the routes!'
+        )
+    }
+
+    @test()
+    protected static async expandsARouteToItsConnections() {
+        render(<SignalFlowGraph flow={this.branchingFlow} />)
+        fireEvent.click(this.estimateToggle('Receptor'))
+
+        fireEvent.click(this.estimateToggle('to Cortex'))
+
+        assert.isEqualDeep(
+            this.estimateRows.map(([first]) => first),
+            [
+                'Receptor[6]',
+                'to Relay[6]',
+                'to Cortex[6]',
+                'R → Cx crosses midline',
+                'Total[3]',
+            ],
+            'Did not expand a route to its connections!'
+        )
+    }
+
+    @test()
+    protected static async marksWhetherEachEstimateGroupIsOpen() {
+        render(<SignalFlowGraph flow={this.branchingFlow} />)
+        const start = this.estimateToggle('Receptor')
+        const before = start.getAttribute('aria-expanded')
+
+        fireEvent.click(start)
+
+        assert.isEqualDeep(
+            [before, start.getAttribute('aria-expanded')],
+            ['false', 'true'],
+            'Did not mark whether each estimate group is open!'
+        )
+    }
+
+    @test()
+    protected static async expandsAllEstimatesThenCollapsesAll() {
+        render(<SignalFlowGraph flow={this.branchingFlow} />)
+        const toggleAll = () =>
+            screen.getByRole('button', { name: /^(Expand|Collapse) all$/ })
+        const labelBefore = toggleAll().textContent
+
+        fireEvent.click(toggleAll())
+        const rowsExpanded = this.estimateRows.length
+        const labelExpanded = toggleAll().textContent
+        fireEvent.click(toggleAll())
+
+        assert.isEqualDeep(
+            {
+                labelBefore,
+                rowsExpanded,
+                labelExpanded,
+                rowsCollapsed: this.estimateRows.length,
+            },
+            {
+                labelBefore: 'Expand all',
+                rowsExpanded: 7,
+                labelExpanded: 'Collapse all',
+                rowsCollapsed: 1,
+            },
+            'Did not expand all estimates then collapse all!'
+        )
+    }
+
+    @test()
+    protected static async expandsAndCollapsesEstimatesOneLevelAtATime() {
+        render(<SignalFlowGraph flow={this.branchingFlow} />)
+        const expandLevel = screen.getByRole('button', {
+            name: 'Expand one level',
+        })
+        const collapseLevel = screen.getByRole('button', {
+            name: 'Collapse one level',
+        })
+        const counts = [this.estimateRows.length]
+
+        fireEvent.click(expandLevel)
+        counts.push(this.estimateRows.length)
+        fireEvent.click(expandLevel)
+        counts.push(this.estimateRows.length)
+        fireEvent.click(collapseLevel)
+        counts.push(this.estimateRows.length)
+
+        assert.isEqualDeep(
+            counts,
+            [1, 3, 7, 3],
+            'Did not expand and collapse estimates one level at a time!'
+        )
+    }
+
+    private static estimateToggle(name: string) {
+        return screen.getByRole('button', { name })
+    }
+
+    private static renderExpanded(element: React.ReactElement) {
+        render(element)
+        fireEvent.click(screen.getByRole('button', { name: 'Expand all' }))
     }
 
     private static get branchingFlow(): Flow {

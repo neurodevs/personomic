@@ -9,6 +9,7 @@ import {
 import React, { useId, useMemo, useRef, useState } from 'react'
 
 import { SettingsIcon } from './DevicePanel'
+import ExpandControls, { useExpandLevels } from './ExpandControls'
 
 export interface SignalFlowGraphProps {
     flow: Flow
@@ -253,6 +254,23 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
     const connectionNameOf = ({ source, target }: Connection) =>
         `${abbreviationOf(source)} → ${abbreviationOf(target)}`
     const columnCount = 6
+    const titleId = useId()
+
+    const startingRoutes = startingRoutesOf(flow)
+    const routeKeyOf = (input: string, routeIndex: number) =>
+        `${input}/${routeIndex}`
+    const { controls, toggleOf } = useExpandLevels(
+        [
+            startingRoutes.map(({ input }) => input),
+            startingRoutes.flatMap(({ input, routes }) =>
+                routes.length > 1
+                    ? routes.map((_, routeIndex) =>
+                          routeKeyOf(input, routeIndex)
+                      )
+                    : []
+            ),
+        ].filter((level) => level.length > 0)
+    )
 
     const lengthInfoOf = (
         connection: Connection,
@@ -260,9 +278,7 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
         units: Units
     ): InfoDetails => ({
         title: `Length of ${connectionNameOf(connection)}`,
-        rows: [
-            ['Estimate', lengthEstimateOf(connection, heightCm, units)],
-        ],
+        rows: [['Estimate', lengthEstimateOf(connection, heightCm, units)]],
         evidence: connection.lengthEvidence ?? [],
     })
 
@@ -289,13 +305,18 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
 
     return (
         <div className="conduction">
-            <table className="conduction__table">
-                <caption className="conduction__caption">
+            <div className="conduction__header">
+                <div id={titleId} className="conduction__caption">
                     Conduction estimates
                     <span className="conduction__note">
                         {` for someone ${heightText(heightCm, units)} tall · time = length ÷ average speed · arrival = time since the start`}
                     </span>
-                </caption>
+                </div>
+                <div className="conduction__controls">
+                    <ExpandControls {...controls} />
+                </div>
+            </div>
+            <table className="conduction__table" aria-labelledby={titleId}>
                 <thead>
                     <tr>
                         <th>Connection</th>
@@ -306,189 +327,227 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
                         <th className="conduction__number">Arrival</th>
                     </tr>
                 </thead>
-                {startingRoutesOf(flow).map(({ input, routes }) => (
-                    <tbody key={input} className="conduction__group">
-                        <tr>
-                            <th
-                                colSpan={columnCount}
-                                scope="colgroup"
-                                className="conduction__start"
-                            >
-                                {labelOf(input)}
-                            </th>
-                        </tr>
-                        {routes.flatMap((route, routeIndex) => {
-                            const rows = routeRowsOf(route, heightCm)
+                {startingRoutes.map(({ input, routes }) => {
+                    const startToggle = toggleOf(input)
 
-                            return [
-                                routes.length > 1 && (
-                                    <tr key={`${routeIndex}-to`}>
-                                        <th
-                                            colSpan={columnCount}
-                                            scope="colgroup"
-                                            className="conduction__route"
-                                        >
-                                            {routeHeadingOf(
-                                                route,
-                                                labelOf,
-                                                abbreviationOf
-                                            )}
-                                        </th>
-                                    </tr>
-                                ),
-                                ...rows.map(
-                                    ({
-                                        connection,
-                                        fiber,
-                                        fiberIndex,
-                                        fiberCount,
-                                        lengthCm,
-                                        timeMs,
-                                        arrivalMs,
-                                    }) => (
-                                        <tr
-                                            key={`${routeIndex}-${connection.id}-${fiberIndex}`}
-                                        >
-                                            {fiberIndex === 0 && (
-                                                <td
-                                                    rowSpan={fiberCount}
-                                                    className="conduction__connection"
+                    return (
+                        <tbody key={input} className="conduction__group">
+                            <tr>
+                                <th
+                                    colSpan={columnCount}
+                                    scope="colgroup"
+                                    className="conduction__start"
+                                >
+                                    <button
+                                        type="button"
+                                        className="conduction__toggle"
+                                        aria-expanded={startToggle.isOpen}
+                                        onClick={startToggle.onToggle}
+                                    >
+                                        {labelOf(input)}
+                                    </button>
+                                </th>
+                            </tr>
+                            {startToggle.isOpen &&
+                                routes.flatMap((route, routeIndex) => {
+                                    const rows = routeRowsOf(route, heightCm)
+                                    const hasHeading = routes.length > 1
+                                    const routeToggle = toggleOf(
+                                        routeKeyOf(input, routeIndex)
+                                    )
+                                    const isRouteOpen =
+                                        !hasHeading || routeToggle.isOpen
+
+                                    return [
+                                        hasHeading && (
+                                            <tr key={`${routeIndex}-to`}>
+                                                <th
+                                                    colSpan={columnCount}
+                                                    scope="colgroup"
+                                                    className="conduction__route"
                                                 >
-                                                    {connectionNameOf(
-                                                        connection
-                                                    )}
-                                                    {connection.side !==
-                                                        'ipsilateral' && (
-                                                        <>
-                                                            {' '}
-                                                            <span className="conduction__tag">
-                                                                {
-                                                                    sideTexts[
-                                                                        connection
-                                                                            .side
-                                                                    ]
-                                                                }
-                                                            </span>
-                                                        </>
-                                                    )}
-                                                </td>
-                                            )}
-                                            <td className="conduction__fiber">
-                                                {fiber ? (
-                                                    <>
-                                                        {fiber.name}{' '}
-                                                        <span
-                                                            className={`conduction__tag conduction__tag--${fiber.isMyelinated ? 'myelinated' : 'unmyelinated'}`}
-                                                        >
-                                                            {myelinationOf(
-                                                                fiber
-                                                            ).toLowerCase()}
-                                                        </span>
-                                                    </>
-                                                ) : (
-                                                    notShown
-                                                )}
-                                            </td>
-                                            <td className="conduction__number">
-                                                {fiber ? (
-                                                    <>
-                                                        {speedText(
-                                                            averageMpsOf(fiber),
-                                                            units
+                                                    <button
+                                                        type="button"
+                                                        className="conduction__toggle"
+                                                        aria-expanded={
+                                                            routeToggle.isOpen
+                                                        }
+                                                        onClick={
+                                                            routeToggle.onToggle
+                                                        }
+                                                    >
+                                                        {routeHeadingOf(
+                                                            route,
+                                                            labelOf,
+                                                            abbreviationOf
                                                         )}
-                                                        <InfoBubble
-                                                            label={`About the ${connectionNameOf(connection)} ${fiber.name} speed`}
-                                                            details={speedInfoOf(
-                                                                fiber,
-                                                                units
-                                                            )}
-                                                        />
-                                                    </>
-                                                ) : (
-                                                    notShown
-                                                )}
-                                            </td>
-                                            {fiberIndex === 0 && (
-                                                <td
-                                                    rowSpan={fiberCount}
-                                                    className="conduction__number"
+                                                    </button>
+                                                </th>
+                                            </tr>
+                                        ),
+                                        ...(isRouteOpen ? rows : []).map(
+                                            ({
+                                                connection,
+                                                fiber,
+                                                fiberIndex,
+                                                fiberCount,
+                                                lengthCm,
+                                                timeMs,
+                                                arrivalMs,
+                                            }) => (
+                                                <tr
+                                                    key={`${routeIndex}-${connection.id}-${fiberIndex}`}
                                                 >
-                                                    {lengthCm === undefined ? (
-                                                        notShown
-                                                    ) : (
-                                                        <>
-                                                            {lengthText(
-                                                                lengthCm,
-                                                                units
+                                                    {fiberIndex === 0 && (
+                                                        <td
+                                                            rowSpan={fiberCount}
+                                                            className="conduction__connection"
+                                                        >
+                                                            {connectionNameOf(
+                                                                connection
                                                             )}
-                                                            <InfoBubble
-                                                                label={`About the ${connectionNameOf(connection)} length`}
-                                                                details={lengthInfoOf(
-                                                                    connection,
-                                                                    heightCm,
+                                                            {connection.side !==
+                                                                'ipsilateral' && (
+                                                                <>
+                                                                    {' '}
+                                                                    <span className="conduction__tag">
+                                                                        {
+                                                                            sideTexts[
+                                                                                connection
+                                                                                    .side
+                                                                            ]
+                                                                        }
+                                                                    </span>
+                                                                </>
+                                                            )}
+                                                        </td>
+                                                    )}
+                                                    <td className="conduction__fiber">
+                                                        {fiber ? (
+                                                            <>
+                                                                {fiber.name}{' '}
+                                                                <span
+                                                                    className={`conduction__tag conduction__tag--${fiber.isMyelinated ? 'myelinated' : 'unmyelinated'}`}
+                                                                >
+                                                                    {myelinationOf(
+                                                                        fiber
+                                                                    ).toLowerCase()}
+                                                                </span>
+                                                            </>
+                                                        ) : (
+                                                            notShown
+                                                        )}
+                                                    </td>
+                                                    <td className="conduction__number">
+                                                        {fiber ? (
+                                                            <>
+                                                                {speedText(
+                                                                    averageMpsOf(
+                                                                        fiber
+                                                                    ),
                                                                     units
                                                                 )}
-                                                            />
-                                                        </>
-                                                    )}
-                                                </td>
-                                            )}
-                                            <td className="conduction__number">
-                                                {timeText(timeMs)}
-                                                {fiber &&
-                                                    lengthCm !== undefined && (
-                                                        <InfoBubble
-                                                            label={`About the ${connectionNameOf(connection)} ${fiber.name} time`}
-                                                            details={timeInfoOf(
-                                                                connection,
-                                                                fiber,
-                                                                lengthCm,
-                                                                units
+                                                                <InfoBubble
+                                                                    label={`About the ${connectionNameOf(connection)} ${fiber.name} speed`}
+                                                                    details={speedInfoOf(
+                                                                        fiber,
+                                                                        units
+                                                                    )}
+                                                                />
+                                                            </>
+                                                        ) : (
+                                                            notShown
+                                                        )}
+                                                    </td>
+                                                    {fiberIndex === 0 && (
+                                                        <td
+                                                            rowSpan={fiberCount}
+                                                            className="conduction__number"
+                                                        >
+                                                            {lengthCm ===
+                                                            undefined ? (
+                                                                notShown
+                                                            ) : (
+                                                                <>
+                                                                    {lengthText(
+                                                                        lengthCm,
+                                                                        units
+                                                                    )}
+                                                                    <InfoBubble
+                                                                        label={`About the ${connectionNameOf(connection)} length`}
+                                                                        details={lengthInfoOf(
+                                                                            connection,
+                                                                            heightCm,
+                                                                            units
+                                                                        )}
+                                                                    />
+                                                                </>
                                                             )}
-                                                        />
+                                                        </td>
                                                     )}
-                                            </td>
-                                            <td className="conduction__number conduction__arrival">
-                                                {timeText(arrivalMs)}
-                                            </td>
-                                        </tr>
-                                    )
-                                ),
-                                canTotal(route, rows) && (
-                                    <tr
-                                        key={`${routeIndex}-total`}
-                                        className="conduction__total"
-                                    >
-                                        <th colSpan={3} scope="row">
-                                            Total
-                                        </th>
-                                        <td className="conduction__number">
-                                            {lengthText(
-                                                sumOf(
-                                                    rows.map(
-                                                        ({ lengthCm }) =>
-                                                            lengthCm
-                                                    )
-                                                ),
-                                                units
-                                            )}
-                                        </td>
-                                        <td className="conduction__number">
-                                            {timeText(
-                                                sumOf(
-                                                    rows.map(
-                                                        ({ timeMs }) => timeMs
-                                                    )
-                                                )
-                                            )}
-                                        </td>
-                                        <td />
-                                    </tr>
-                                ),
-                            ]
-                        })}
-                    </tbody>
-                ))}
+                                                    <td className="conduction__number">
+                                                        {timeText(timeMs)}
+                                                        {fiber &&
+                                                            lengthCm !==
+                                                                undefined && (
+                                                                <InfoBubble
+                                                                    label={`About the ${connectionNameOf(connection)} ${fiber.name} time`}
+                                                                    details={timeInfoOf(
+                                                                        connection,
+                                                                        fiber,
+                                                                        lengthCm,
+                                                                        units
+                                                                    )}
+                                                                />
+                                                            )}
+                                                    </td>
+                                                    <td className="conduction__number conduction__arrival">
+                                                        {timeText(arrivalMs)}
+                                                    </td>
+                                                </tr>
+                                            )
+                                        ),
+                                        isRouteOpen &&
+                                            canTotal(route, rows) && (
+                                                <tr
+                                                    key={`${routeIndex}-total`}
+                                                    className="conduction__total"
+                                                >
+                                                    <th colSpan={3} scope="row">
+                                                        Total
+                                                    </th>
+                                                    <td className="conduction__number">
+                                                        {lengthText(
+                                                            sumOf(
+                                                                rows.map(
+                                                                    ({
+                                                                        lengthCm,
+                                                                    }) =>
+                                                                        lengthCm
+                                                                )
+                                                            ),
+                                                            units
+                                                        )}
+                                                    </td>
+                                                    <td className="conduction__number">
+                                                        {timeText(
+                                                            sumOf(
+                                                                rows.map(
+                                                                    ({
+                                                                        timeMs,
+                                                                    }) => timeMs
+                                                                )
+                                                            )
+                                                        )}
+                                                    </td>
+                                                    <td />
+                                                </tr>
+                                            ),
+                                    ]
+                                })}
+                        </tbody>
+                    )
+                })}
             </table>
         </div>
     )
@@ -560,11 +619,7 @@ const InfoEvidence: React.FC<{ evidence?: Evidence[] }> = ({ evidence }) => {
                     </InfoRow>
                     <InfoRow name="Source">
                         {item.url ? (
-                            <a
-                                href={item.url}
-                                target="_blank"
-                                rel="noreferrer"
-                            >
+                            <a href={item.url} target="_blank" rel="noreferrer">
                                 {item.citation}
                             </a>
                         ) : (
