@@ -3003,10 +3003,40 @@ input.event-markers__name,
 }
 
 .signal-flow {
+  position: relative;
   height: 760px;
   padding: 8px;
   border: 1px solid var(--border-strong);
   border-radius: 20px;
+}
+
+.signal-flow__inputs {
+  position: absolute;
+  top: 12px;
+  left: 16px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.signal-flow__inputs legend {
+  float: left;
+  margin-right: 4px;
+  padding: 0;
+  color: var(--text-muted);
+}
+
+.signal-flow__input {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
 }
 
 .signal-flow .graph-renderer {

@@ -20,7 +20,9 @@ const ModelsView: React.FC<ModelsViewProps> = ({ model, onModelChange }) => {
                 <p className="models__intro">
                     How a signal is thought to travel between structures,
                     mirrored on both sides. Each connection stays on its side,
-                    crosses the midline, or reaches both sides.
+                    crosses the midline, or reaches both sides. Turn off a side
+                    to hide every signal that starts there, such as a touch on
+                    that side of the body.
                 </p>
                 {flow.nodes.length === 0 ? (
                     <p className="models__empty">No structures yet.</p>
