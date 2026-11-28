@@ -5,6 +5,7 @@ import sendToOrchestrator, {
 } from '../../functions/sendToOrchestrator'
 import SignalFlowGraph, {
     Connection,
+    Evidence,
     Fiber,
     Flow,
     hasLengths,
@@ -167,8 +168,16 @@ function flowFrom(contents: unknown): Flow {
 }
 
 function connectionsFrom(contents: Record<string, unknown>): Connection[] {
-    const { id, source, target, side, lengthCm, scalesWithHeight, fibers } =
-        contents
+    const {
+        id,
+        source,
+        target,
+        side,
+        lengthCm,
+        lengthEvidence,
+        scalesWithHeight,
+        fibers,
+    } = contents
 
     if (![id, source, target].every(isText) || !isSide(side)) {
         return []
@@ -181,6 +190,9 @@ function connectionsFrom(contents: Record<string, unknown>): Connection[] {
             target: target as string,
             side,
             ...(typeof lengthCm === 'number' ? { lengthCm } : {}),
+            ...(Array.isArray(lengthEvidence)
+                ? { lengthEvidence: evidenceFrom(lengthEvidence) }
+                : {}),
             ...(typeof scalesWithHeight === 'boolean'
                 ? { scalesWithHeight }
                 : {}),
@@ -192,14 +204,57 @@ function connectionsFrom(contents: Record<string, unknown>): Connection[] {
 }
 
 function fibersFrom(contents: Record<string, unknown>): Fiber[] {
-    const { name, isMyelinated, minMps, maxMps } = contents
+    const { name, isMyelinated, minMps, maxMps, speedEvidence } = contents
 
     return isText(name) &&
         typeof isMyelinated === 'boolean' &&
         typeof minMps === 'number' &&
         typeof maxMps === 'number'
-        ? [{ name, isMyelinated, minMps, maxMps }]
+        ? [
+              {
+                  name,
+                  isMyelinated,
+                  minMps,
+                  maxMps,
+                  ...(Array.isArray(speedEvidence)
+                      ? { speedEvidence: evidenceFrom(speedEvidence) }
+                      : {}),
+              },
+          ]
         : []
+}
+
+function evidenceFrom(contents: unknown[]): Evidence[] {
+    return contents.filter(isPlainObject).flatMap((item) => {
+        const { citation, basis, verified } = item
+
+        if (!isText(citation) || !isBasis(basis)) {
+            return []
+        }
+
+        const optionalTexts = Object.fromEntries(
+            (['doi', 'url', 'species', 'method', 'note'] as const)
+                .filter((key) => isText(item[key]))
+                .map((key) => [key, item[key]])
+        )
+
+        return [
+            {
+                citation,
+                ...optionalTexts,
+                basis,
+                ...(isVerified(verified) ? { verified } : {}),
+            },
+        ]
+    })
+}
+
+function isBasis(value: unknown): value is Evidence['basis'] {
+    return value === 'measured' || value === 'derived' || value === 'estimated'
+}
+
+function isVerified(value: unknown): value is Evidence['verified'] {
+    return value === 'full text' || value === 'abstract' || value === 'secondary'
 }
 
 function isSide(value: unknown): value is Connection['side'] {

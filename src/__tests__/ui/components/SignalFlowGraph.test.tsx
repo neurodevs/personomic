@@ -678,6 +678,227 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
         )
     }
 
+    @test()
+    protected static async showsHowALengthWasEstimatedAndItsSource() {
+        render(<SignalFlowGraph flow={this.chainFlow} heightCm={210} />)
+
+        this.openInfo('About the R → Re length')
+
+        assert.isEqualDeep(
+            this.infoLines,
+            [
+                'Length of R → Re',
+                'Estimate: ≈ 24 cm, scaled to 210 cm tall from 20 cm at 175 cm',
+                'Evidence: Human · measured · cadaver dissection',
+                'Source: Gray’s Anatomy, 42nd ed.',
+                'Note: Typical adult value.',
+            ],
+            'Did not show how a length was estimated and its source!'
+        )
+    }
+
+    @test()
+    protected static async saysWhenALengthHasNoSource() {
+        render(<SignalFlowGraph flow={this.chainFlow} />)
+
+        this.openInfo('About the Re → Cx length')
+
+        assert.isEqualDeep(
+            this.infoLines,
+            [
+                'Length of Re → Cx',
+                'Estimate: ≈ 50 cm, same at any height',
+                'Source: none recorded in the model',
+            ],
+            'Did not say when a length has no source!'
+        )
+    }
+
+    @test()
+    protected static async showsHowASpeedWasEstimatedAndItsSource() {
+        render(<SignalFlowGraph flow={this.chainFlow} />)
+
+        this.openInfo('About the R → Re Slow speed')
+
+        assert.isEqualDeep(
+            this.infoLines,
+            [
+                'Speed of Slow',
+                'Estimate: 1.5 m/s (average of 1–2 m/s)',
+                'Evidence: Human · measured · microneurography',
+                'Source: Vallbo et al. 1999 · doi:10.1152/jn.1999.81.6.2753',
+                'Checked: abstract only',
+            ],
+            'Did not show how a speed was estimated and its source!'
+        )
+    }
+
+    @test()
+    protected static async showsHowATimeWasWorkedOutAndItsSources() {
+        render(<SignalFlowGraph flow={this.chainFlow} />)
+
+        this.openInfo('About the R → Re Slow time')
+
+        assert.isEqualDeep(
+            this.infoLines,
+            [
+                'Time along R → Re',
+                'Worked out: 20 cm ÷ 1.5 m/s = 133 ms',
+                'Length basis: Human · measured',
+                'Speed basis: Human · measured',
+            ],
+            'Did not show how a time was worked out and its sources!'
+        )
+    }
+
+    @test()
+    protected static async saysWhenATimeHasNoEvidence() {
+        render(<SignalFlowGraph flow={this.chainFlow} />)
+
+        this.openInfo('About the Re → Cx Fast time')
+
+        assert.isEqualDeep(
+            this.infoLines.slice(2),
+            ['Length basis: none recorded', 'Speed basis: none recorded'],
+            'Did not say when a time has no evidence!'
+        )
+    }
+
+    @test()
+    protected static async linksASourceToItsPage() {
+        render(<SignalFlowGraph flow={this.chainFlow} />)
+
+        this.openInfo('About the R → Re Slow speed')
+
+        const link = screen.getByRole('link', { name: /Vallbo et al. 1999/ })
+
+        assert.isEqualDeep(
+            {
+                href: link.getAttribute('href'),
+                target: link.getAttribute('target'),
+            },
+            { href: 'https://example.org/vallbo', target: '_blank' },
+            'Did not link a source to its page!'
+        )
+    }
+
+    @test()
+    protected static async keepsClickedInfoOpenWhileFocusMovesIntoIt() {
+        render(<SignalFlowGraph flow={this.chainFlow} />)
+        const button = this.infoButton('About the R → Re Slow speed')
+
+        fireEvent.click(button)
+        fireEvent.blur(button, {
+            relatedTarget: screen.getByRole('link', { name: /Vallbo/ }),
+        })
+
+        assert.isTrue(
+            screen.queryByRole('tooltip') !== null,
+            'Did not keep clicked info open while focus moved into it!'
+        )
+    }
+
+    @test()
+    protected static async closesClickedInfoWhenFocusLeavesIt() {
+        render(<SignalFlowGraph flow={this.chainFlow} />)
+        const button = this.infoButton('About the R → Re Slow speed')
+
+        fireEvent.click(button)
+        fireEvent.blur(button, { relatedTarget: document.body })
+
+        assert.isTrue(
+            screen.queryByRole('tooltip') === null,
+            'Did not close clicked info when focus left it!'
+        )
+    }
+
+    @test()
+    protected static async closesClickedInfoWhenFocusLeavesItsLink() {
+        render(<SignalFlowGraph flow={this.chainFlow} />)
+        const button = this.infoButton('About the R → Re Slow speed')
+        fireEvent.click(button)
+        const link = screen.getByRole('link', { name: /Vallbo/ })
+        fireEvent.blur(button, { relatedTarget: link })
+
+        fireEvent.blur(link, { relatedTarget: document.body })
+
+        assert.isTrue(
+            screen.queryByRole('tooltip') === null,
+            'Did not close clicked info when focus left its link!'
+        )
+    }
+
+    @test()
+    protected static async showsInfoInImperialUnits() {
+        render(<SignalFlowGraph flow={this.chainFlow} units="imperial" />)
+
+        this.openInfo('About the R → Re Slow time')
+
+        assert.isEqualDeep(
+            this.infoLines[1],
+            'Worked out: 8 in ÷ 4.9 ft/s = 133 ms',
+            'Did not show info in imperial units!'
+        )
+    }
+
+    @test()
+    protected static async hidesInfoUntilAsked() {
+        render(<SignalFlowGraph flow={this.chainFlow} />)
+
+        assert.isTrue(
+            screen.queryByRole('tooltip') === null,
+            'Showed info before it was asked for!'
+        )
+    }
+
+    @test()
+    protected static async hidesInfoAfterLeavingTheButton() {
+        render(<SignalFlowGraph flow={this.chainFlow} />)
+        const button = this.infoButton('About the R → Re length')
+
+        fireEvent.mouseEnter(button)
+        fireEvent.mouseLeave(button)
+
+        assert.isTrue(
+            screen.queryByRole('tooltip') === null,
+            'Did not hide info after leaving the button!'
+        )
+    }
+
+    @test()
+    protected static async keepsClickedInfoOpenAfterLeavingTheButton() {
+        render(<SignalFlowGraph flow={this.chainFlow} />)
+        const button = this.infoButton('About the R → Re length')
+
+        fireEvent.click(button)
+        fireEvent.mouseLeave(button)
+
+        assert.isTrue(
+            screen.queryByRole('tooltip') !== null,
+            'Did not keep clicked info open after leaving the button!'
+        )
+    }
+
+    private static infoButton(name: string) {
+        return screen.getByRole('button', { name })
+    }
+
+    private static openInfo(name: string) {
+        fireEvent.mouseEnter(this.infoButton(name))
+    }
+
+    private static get infoLines() {
+        const bubble = screen.getByRole('tooltip')
+
+        return [
+            bubble.querySelector('.signal-flow__tooltip-title')?.textContent,
+            ...[...bubble.querySelectorAll('dl > div')].map(
+                (row) =>
+                    `${row.querySelector('dt')?.textContent}: ${row.querySelector('dd')?.textContent}`
+            ),
+        ]
+    }
+
     private static get branchingFlow(): Flow {
         const [toRelay, toCortex] = this.chainFlow.edges
 
@@ -712,6 +933,15 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
                     target: 'relay',
                     side: 'ipsilateral',
                     lengthCm: 20,
+                    lengthEvidence: [
+                        {
+                            citation: 'Gray’s Anatomy, 42nd ed.',
+                            species: 'human',
+                            method: 'cadaver dissection',
+                            basis: 'measured',
+                            note: 'Typical adult value.',
+                        },
+                    ],
                     scalesWithHeight: true,
                     fibers: [
                         {
@@ -719,6 +949,17 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
                             isMyelinated: false,
                             minMps: 1,
                             maxMps: 2,
+                            speedEvidence: [
+                                {
+                                    citation: 'Vallbo et al. 1999',
+                                    doi: '10.1152/jn.1999.81.6.2753',
+                                    url: 'https://example.org/vallbo',
+                                    species: 'human',
+                                    method: 'microneurography',
+                                    basis: 'measured',
+                                    verified: 'abstract',
+                                },
+                            ],
                         },
                     ],
                 },

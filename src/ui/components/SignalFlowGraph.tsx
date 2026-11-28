@@ -250,7 +250,42 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
         nodes.find((node) => node.id === id)?.abbreviation ?? id
     const labelOf = (id: string) =>
         nodes.find((node) => node.id === id)?.label ?? id
+    const connectionNameOf = ({ source, target }: Connection) =>
+        `${abbreviationOf(source)} → ${abbreviationOf(target)}`
     const columnCount = 6
+
+    const lengthInfoOf = (
+        connection: Connection,
+        heightCm: number,
+        units: Units
+    ): InfoDetails => ({
+        title: `Length of ${connectionNameOf(connection)}`,
+        rows: [
+            ['Estimate', lengthEstimateOf(connection, heightCm, units)],
+        ],
+        evidence: connection.lengthEvidence ?? [],
+    })
+
+    const timeInfoOf = (
+        connection: Connection,
+        fiber: Fiber,
+        lengthCm: number,
+        units: Units
+    ): InfoDetails => {
+        const averageMps = averageMpsOf(fiber)
+
+        return {
+            title: `Time along ${connectionNameOf(connection)}`,
+            rows: [
+                [
+                    'Worked out',
+                    `${lengthText(lengthCm, units)} ÷ ${speedText(averageMps, units)} = ${msToTravel(lengthCm, averageMps)} ms`,
+                ],
+                ['Length basis', basesOf(connection.lengthEvidence)],
+                ['Speed basis', basesOf(fiber.speedEvidence)],
+            ],
+        }
+    }
 
     return (
         <div className="conduction">
@@ -319,7 +354,9 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
                                                     rowSpan={fiberCount}
                                                     className="conduction__connection"
                                                 >
-                                                    {`${abbreviationOf(connection.source)} → ${abbreviationOf(connection.target)}`}
+                                                    {connectionNameOf(
+                                                        connection
+                                                    )}
                                                     {connection.side !==
                                                         'ipsilateral' && (
                                                         <>
@@ -353,28 +390,63 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
                                                 )}
                                             </td>
                                             <td className="conduction__number">
-                                                {fiber
-                                                    ? speedText(
-                                                          averageMpsOf(fiber),
-                                                          units
-                                                      )
-                                                    : notShown}
+                                                {fiber ? (
+                                                    <>
+                                                        {speedText(
+                                                            averageMpsOf(fiber),
+                                                            units
+                                                        )}
+                                                        <InfoBubble
+                                                            label={`About the ${connectionNameOf(connection)} ${fiber.name} speed`}
+                                                            details={speedInfoOf(
+                                                                fiber,
+                                                                units
+                                                            )}
+                                                        />
+                                                    </>
+                                                ) : (
+                                                    notShown
+                                                )}
                                             </td>
                                             {fiberIndex === 0 && (
                                                 <td
                                                     rowSpan={fiberCount}
                                                     className="conduction__number"
                                                 >
-                                                    {lengthCm === undefined
-                                                        ? notShown
-                                                        : lengthText(
-                                                              lengthCm,
-                                                              units
-                                                          )}
+                                                    {lengthCm === undefined ? (
+                                                        notShown
+                                                    ) : (
+                                                        <>
+                                                            {lengthText(
+                                                                lengthCm,
+                                                                units
+                                                            )}
+                                                            <InfoBubble
+                                                                label={`About the ${connectionNameOf(connection)} length`}
+                                                                details={lengthInfoOf(
+                                                                    connection,
+                                                                    heightCm,
+                                                                    units
+                                                                )}
+                                                            />
+                                                        </>
+                                                    )}
                                                 </td>
                                             )}
                                             <td className="conduction__number">
                                                 {timeText(timeMs)}
+                                                {fiber &&
+                                                    lengthCm !== undefined && (
+                                                        <InfoBubble
+                                                            label={`About the ${connectionNameOf(connection)} ${fiber.name} time`}
+                                                            details={timeInfoOf(
+                                                                connection,
+                                                                fiber,
+                                                                lengthCm,
+                                                                units
+                                                            )}
+                                                        />
+                                                    )}
                                             </td>
                                             <td className="conduction__number conduction__arrival">
                                                 {timeText(arrivalMs)}
@@ -429,6 +501,211 @@ interface ConductionTableProps {
 }
 
 const notShown = '—'
+
+function lengthEstimateOf(
+    connection: Connection,
+    heightCm: number,
+    units: Units
+) {
+    const personLengthCm = personLengthCmOf(connection, heightCm) ?? 0
+
+    return connection.scalesWithHeight
+        ? `≈ ${lengthText(personLengthCm, units)}, scaled to ${heightText(heightCm, units)} tall from ${lengthText(connection.lengthCm ?? 0, units)} at ${heightText(referenceHeightCm, units)}`
+        : `≈ ${lengthText(personLengthCm, units)}, same at any height`
+}
+
+function speedInfoOf(fiber: Fiber, units: Units): InfoDetails {
+    return {
+        title: `Speed of ${fiber.name}`,
+        rows: [['Estimate', speedDetailOf(fiber, units)]],
+        evidence: fiber.speedEvidence ?? [],
+    }
+}
+
+function basesOf(evidence: Evidence[] = []) {
+    const bases = [...new Set(evidence.map(basisOf))]
+
+    return bases.length > 0 ? bases.join('; ') : 'none recorded'
+}
+
+function basisOf({ species, basis }: Evidence) {
+    const summary = species ? `${species} · ${basis}` : basis
+
+    return summary.charAt(0).toUpperCase() + summary.slice(1)
+}
+
+interface InfoDetails {
+    title: string
+    rows: [string, string][]
+    evidence?: Evidence[]
+}
+
+const InfoEvidence: React.FC<{ evidence?: Evidence[] }> = ({ evidence }) => {
+    if (!evidence) {
+        return null
+    }
+
+    if (evidence.length === 0) {
+        return <InfoRow name="Source">none recorded in the model</InfoRow>
+    }
+
+    return (
+        <>
+            {evidence.map((item, index) => (
+                <React.Fragment key={index}>
+                    <InfoRow name="Evidence" startsGroup>
+                        {[basisOf(item), item.method]
+                            .filter(Boolean)
+                            .join(' · ')}
+                    </InfoRow>
+                    <InfoRow name="Source">
+                        {item.url ? (
+                            <a
+                                href={item.url}
+                                target="_blank"
+                                rel="noreferrer"
+                            >
+                                {item.citation}
+                            </a>
+                        ) : (
+                            item.citation
+                        )}
+                        {item.doi && ` · doi:${item.doi}`}
+                    </InfoRow>
+                    {item.note && <InfoRow name="Note">{item.note}</InfoRow>}
+                    {item.verified && item.verified !== 'full text' && (
+                        <InfoRow name="Checked">
+                            {checkedTexts[item.verified]}
+                        </InfoRow>
+                    )}
+                </React.Fragment>
+            ))}
+        </>
+    )
+}
+
+const checkedTexts: Record<'abstract' | 'secondary', string> = {
+    abstract: 'abstract only',
+    secondary: 'secondary source only',
+}
+
+const InfoRow: React.FC<{
+    name: string
+    startsGroup?: boolean
+    children: React.ReactNode
+}> = ({ name, startsGroup, children }) => (
+    <div
+        className={
+            startsGroup
+                ? 'signal-flow__tooltip-row signal-flow__tooltip-row--fiber'
+                : 'signal-flow__tooltip-row'
+        }
+    >
+        <dt>{name}</dt>
+        <dd>{children}</dd>
+    </div>
+)
+
+const InfoBubble: React.FC<InfoBubbleProps> = ({ label, details }) => {
+    const bubbleId = useId()
+    const buttonRef = useRef<HTMLButtonElement>(null)
+    const bubbleRef = useRef<HTMLDivElement>(null)
+    const [isHovered, setIsHovered] = useState(false)
+    const [isPinned, setIsPinned] = useState(false)
+    const isOpen = isHovered || isPinned
+
+    const button = buttonRef.current?.getBoundingClientRect()
+    const gap = 6
+
+    return (
+        <>
+            <button
+                ref={buttonRef}
+                type="button"
+                className="conduction__info"
+                aria-label={label}
+                aria-expanded={isOpen}
+                aria-describedby={isOpen ? bubbleId : undefined}
+                onMouseEnter={() => setIsHovered(true)}
+                onMouseLeave={() => setIsHovered(false)}
+                onFocus={() => setIsHovered(true)}
+                onBlur={(blur) => {
+                    setIsHovered(false)
+
+                    if (!bubbleRef.current?.contains(blur.relatedTarget)) {
+                        setIsPinned(false)
+                    }
+                }}
+                onClick={() => setIsPinned((wasPinned) => !wasPinned)}
+            >
+                <svg
+                    viewBox="0 0 16 16"
+                    width="12"
+                    height="12"
+                    aria-hidden="true"
+                >
+                    <circle
+                        cx="8"
+                        cy="8"
+                        r="7"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.4"
+                    />
+                    <circle cx="8" cy="4.8" r="0.9" fill="currentColor" />
+                    <path
+                        d="M8 7.2v4.6"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
+                    />
+                </svg>
+            </button>
+            {isOpen && (
+                <div
+                    ref={bubbleRef}
+                    id={bubbleId}
+                    role="tooltip"
+                    onBlur={(blur) => {
+                        const isStillInside = [bubbleRef, buttonRef].some(
+                            (ref) => ref.current?.contains(blur.relatedTarget)
+                        )
+
+                        if (!isStillInside) {
+                            setIsPinned(false)
+                        }
+                    }}
+                    className="signal-flow__tooltip conduction__bubble"
+                    style={
+                        button
+                            ? {
+                                  left: button.right,
+                                  top: button.bottom + gap,
+                              }
+                            : undefined
+                    }
+                >
+                    <div className="signal-flow__tooltip-title">
+                        {details.title}
+                    </div>
+                    <dl className="signal-flow__tooltip-details">
+                        {details.rows.map(([name, value]) => (
+                            <InfoRow key={name} name={name}>
+                                {value}
+                            </InfoRow>
+                        ))}
+                        <InfoEvidence evidence={details.evidence} />
+                    </dl>
+                </div>
+            )}
+        </>
+    )
+}
+
+interface InfoBubbleProps {
+    label: string
+    details: InfoDetails
+}
 
 interface Route {
     terminal: string
@@ -559,6 +836,7 @@ export interface Flow {
 
 export interface Connection extends LateralizedEdge {
     lengthCm?: number
+    lengthEvidence?: Evidence[]
     scalesWithHeight?: boolean
     fibers?: Fiber[]
 }
@@ -568,6 +846,18 @@ export interface Fiber {
     isMyelinated: boolean
     minMps: number
     maxMps: number
+    speedEvidence?: Evidence[]
+}
+
+export interface Evidence {
+    citation: string
+    doi?: string
+    url?: string
+    species?: string
+    method?: string
+    basis: 'measured' | 'derived' | 'estimated'
+    note?: string
+    verified?: 'full text' | 'abstract' | 'secondary'
 }
 
 export const referenceHeightCm = 175

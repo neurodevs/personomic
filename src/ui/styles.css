@@ -3341,3 +3341,40 @@ input.event-markers__name,
 .conduction__total td {
   text-align: right;
 }
+
+.conduction__info {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 5px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  vertical-align: -1px;
+  cursor: help;
+}
+
+.conduction__info:hover,
+.conduction__info:focus-visible,
+.conduction__info[aria-expanded='true'] {
+  color: var(--text-primary);
+}
+
+.conduction__bubble {
+  position: fixed;
+  pointer-events: auto;
+  max-width: 340px;
+  transform: translateX(-100%);
+  font-family: var(--font-sans);
+  text-align: left;
+  white-space: normal;
+}
+
+.conduction__bubble .signal-flow__tooltip-title,
+.conduction__bubble .signal-flow__tooltip-row dd {
+  white-space: normal;
+}
+
+.conduction__bubble a {
+  color: rgb(110, 175, 255);
+}

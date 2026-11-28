@@ -133,6 +133,58 @@ export default class ModelsViewTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async skipsEvidenceItCannotRead() {
+        const flow = this.flow
+        const [connection] = flow.edges
+        const unreadable = [
+            { basis: 'measured' },
+            { citation: 'No basis' },
+            { citation: 'Odd basis', basis: 'guessed' },
+            'text',
+        ]
+        this.render()
+        this.receiveTemplates([
+            {
+                fileName: 'odd.json',
+                template: {
+                    schemaVersion: 1,
+                    name: 'Odd',
+                    flow: {
+                        ...flow,
+                        edges: [
+                            {
+                                ...connection,
+                                lengthEvidence: [
+                                    ...connection.lengthEvidence,
+                                    ...unreadable,
+                                ],
+                                fibers: [
+                                    {
+                                        ...connection.fibers[0],
+                                        speedEvidence: [
+                                            ...connection.fibers[0]
+                                                .speedEvidence,
+                                            ...unreadable,
+                                        ],
+                                    },
+                                ],
+                            },
+                        ],
+                    },
+                },
+            },
+        ])
+
+        this.choose('Flow template', 'odd.json')
+
+        assert.isEqualDeep(
+            this.latestModel.flow,
+            this.flow,
+            'Did not skip evidence it could not read!'
+        )
+    }
+
+    @test()
     protected static async saysWhenTheOrchestratorIsUnreachable() {
         this.render()
 
@@ -243,6 +295,12 @@ export default class ModelsViewTest extends AbstractPackageTest {
                     target: 'cord',
                     side: 'ipsilateral' as const,
                     lengthCm: 60,
+                    lengthEvidence: [
+                        {
+                            citation: 'Skeleton study 2020',
+                            basis: 'measured' as const,
+                        },
+                    ],
                     scalesWithHeight: true,
                     fibers: [
                         {
@@ -250,6 +308,18 @@ export default class ModelsViewTest extends AbstractPackageTest {
                             isMyelinated: true,
                             minMps: 40,
                             maxMps: 60,
+                            speedEvidence: [
+                                {
+                                    citation: 'Textbook 2019',
+                                    doi: '10.1/x',
+                                    url: 'https://example.org',
+                                    species: 'human',
+                                    method: 'nerve conduction',
+                                    basis: 'derived' as const,
+                                    note: 'From latency.',
+                                    verified: 'full text' as const,
+                                },
+                            ],
                         },
                     ],
                 },
