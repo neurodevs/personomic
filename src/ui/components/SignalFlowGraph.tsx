@@ -493,10 +493,12 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
         totals,
         guides,
         arrowPx,
+        isSpaced,
     }: {
         key: string
-        guides: number[]
+        guides: Guide[]
         arrowPx: number
+        isSpaced: boolean
         className: string
         toggle: { isOpen: boolean; onToggle: () => void }
         label: string
@@ -521,16 +523,18 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
         )
 
         return (
-            <tr key={key}>
+            <tr
+                key={key}
+                className={isSpaced ? 'conduction__spaced' : undefined}
+            >
                 <th
                     colSpan={showsTotals ? 3 : columnCount}
                     scope="colgroup"
                     className={className}
                     style={{
-                        ...guideStyleOf(
-                            guides,
-                            toggle.isOpen ? arrowPx : undefined
-                        ),
+                        ...(toggle.isOpen
+                            ? guideStyleOf(passingThrough(guides), arrowPx)
+                            : guideStyleOf(guides)),
                     }}
                 >
                     <button
@@ -589,11 +593,36 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
     const singleRouteTotalsOf = (routes: Route[]) =>
         routes.length === 1 ? routeTotalsOf(routes[0], heightCm) : undefined
 
+    const rowsWithTotalView = (
+        route: Route,
+        rows: RouteRow[],
+        key: string,
+        { indentPx, guides, rowsBefore = [] }: RowLayout
+    ) => {
+        const through = { indentPx, guides: passingThrough(guides) }
+        const last = { indentPx, guides }
+        const endsWithTotal = canTotal(route, [...rowsBefore, ...rows])
+        const lastConnection = rows.at(-1)?.connection
+
+        return [
+            ...rows.map((row) =>
+                rowView(
+                    row,
+                    key,
+                    !endsWithTotal && row.connection === lastConnection
+                        ? last
+                        : through
+                )
+            ),
+            totalView(route, [...rowsBefore, ...rows], key, last),
+        ]
+    }
+
     const routesView = (
         routes: Route[],
         parentKey: string,
         isNested: boolean,
-        guides: number[]
+        guides: Guide[]
     ) =>
         routes.flatMap((route, routeIndex) => {
             const { shared, branches } = routePartsOf(route, heightCm)
@@ -605,15 +634,27 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
                 (isNested ? siteLabelIndentPx : startLabelIndentPx) +
                 (hasHeading ? headingStepPx : 0)
             const arrowPx = isNested ? nestedRouteArrowPx : routeArrowPx
-            const rowGuides = hasHeading ? [...guides, arrowPx] : guides
-            const rowLayout = { indentPx, guides: rowGuides }
+            const routeGuides =
+                routeIndex === routes.length - 1
+                    ? guides
+                    : passingThrough(guides)
+            const rowGuides = hasHeading
+                ? [...routeGuides, { px: arrowPx, ends: true }]
+                : routeGuides
+            const throughLayout = {
+                indentPx,
+                guides: passingThrough(rowGuides),
+            }
 
             return [
                 hasHeading &&
                     headingRowView({
                         key: `${key}-to`,
-                        guides,
+                        guides: routeGuides,
                         arrowPx,
+                        isSpaced:
+                            routeIndex > 0 &&
+                            toggleOf(`${parentKey}/${routeIndex - 1}`).isOpen,
                         className: isNested
                             ? 'conduction__route conduction__route--nested'
                             : 'conduction__route',
@@ -621,36 +662,47 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
                         label: routeHeadingOf(route, labelOf, abbreviationOf),
                         totals: routeTotalsOf(route, heightCm),
                     }),
-                ...(isRouteOpen
-                    ? [
-                          ...shared.map((row) => rowView(row, key, rowLayout)),
-                          ...(branches
-                              ? branches.flatMap(({ side, rows }) => [
-                                    <tr key={`${key}-${side}`}>
-                                        <th
-                                            colSpan={columnCount}
-                                            scope="colgroup"
-                                            className="conduction__side"
-                                            style={{
-                                                ...guideStyleOf(rowGuides),
-                                            }}
-                                        >
-                                            {`${sideNames[side]} side`}
-                                        </th>
-                                    </tr>,
-                                    ...rows.map((row) =>
-                                        rowView(row, key, rowLayout)
-                                    ),
-                                    totalView(
-                                        route,
-                                        [...shared, ...rows],
-                                        `${key}-${side}`,
-                                        rowLayout
-                                    ),
-                                ])
-                              : [totalView(route, shared, key, rowLayout)]),
-                      ]
-                    : []),
+                ...(!isRouteOpen
+                    ? []
+                    : branches
+                      ? [
+                            ...shared.map((row) =>
+                                rowView(row, key, throughLayout)
+                            ),
+                            ...branches.flatMap(({ side, rows }, sideIndex) => [
+                                <tr key={`${key}-${side}`}>
+                                    <th
+                                        colSpan={columnCount}
+                                        scope="colgroup"
+                                        className="conduction__side"
+                                        style={{
+                                            ...guideStyleOf(
+                                                throughLayout.guides
+                                            ),
+                                        }}
+                                    >
+                                        {`${sideNames[side]} side`}
+                                    </th>
+                                </tr>,
+                                ...rowsWithTotalView(
+                                    route,
+                                    rows,
+                                    `${key}-${side}`,
+                                    {
+                                        indentPx,
+                                        guides:
+                                            sideIndex === branches.length - 1
+                                                ? rowGuides
+                                                : throughLayout.guides,
+                                        rowsBefore: shared,
+                                    }
+                                ),
+                            ]),
+                        ]
+                      : rowsWithTotalView(route, shared, key, {
+                            indentPx,
+                            guides: rowGuides,
+                        })),
             ]
         })
 
@@ -678,8 +730,11 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
                         <th className="conduction__number">Arrival</th>
                     </tr>
                 </thead>
-                {startGroups.map((group) => {
+                {startGroups.map((group, groupIndex) => {
                     const groupToggle = toggleOf(group.key)
+                    const isSpaced =
+                        groupIndex > 0 &&
+                        toggleOf(startGroups[groupIndex - 1].key).isOpen
 
                     if (!group.stream) {
                         const [{ input, routes }] = group.starts
@@ -693,6 +748,7 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
                                     key: 'start',
                                     guides: [],
                                     arrowPx: startArrowPx,
+                                    isSpaced,
                                     className: 'conduction__start',
                                     toggle: groupToggle,
                                     label: labelOf(input),
@@ -700,7 +756,7 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
                                 })}
                                 {groupToggle.isOpen &&
                                     routesView(routes, input, false, [
-                                        startArrowPx,
+                                        { px: startArrowPx, ends: true },
                                     ])}
                             </tbody>
                         )
@@ -712,38 +768,62 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
                                 key: 'stream',
                                 guides: [],
                                 arrowPx: startArrowPx,
+                                isSpaced,
                                 className: 'conduction__start',
                                 toggle: groupToggle,
                                 label: group.stream,
                             })}
                             {groupToggle.isOpen &&
-                                group.starts.flatMap(({ input, routes }) => {
-                                    const siteKey = `${group.key}/${input}`
-                                    const siteToggle = toggleOf(siteKey)
+                                group.starts.flatMap(
+                                    ({ input, routes }, siteIndex) => {
+                                        const streamGuide = {
+                                            px: startArrowPx,
+                                            ends:
+                                                siteIndex ===
+                                                group.starts.length - 1,
+                                        }
+                                        const previous =
+                                            group.starts[siteIndex - 1]
+                                        const siteKey = `${group.key}/${input}`
+                                        const siteToggle = toggleOf(siteKey)
 
-                                    return [
-                                        headingRowView({
-                                            key: siteKey,
-                                            guides: [startArrowPx],
-                                            arrowPx: siteArrowPx,
-                                            className: 'conduction__site',
-                                            toggle: siteToggle,
-                                            label:
-                                                routes.length === 1
-                                                    ? `${abbreviationOf(input)} → ${abbreviationOf(routes[0].terminal)}`
-                                                    : abbreviationOf(input),
-                                            totals: singleRouteTotalsOf(routes),
-                                        }),
-                                        ...(siteToggle.isOpen
-                                            ? routesView(
-                                                  routes,
-                                                  siteKey,
-                                                  true,
-                                                  [startArrowPx, siteArrowPx]
-                                              )
-                                            : []),
-                                    ]
-                                })}
+                                        return [
+                                            headingRowView({
+                                                key: siteKey,
+                                                guides: [streamGuide],
+                                                isSpaced:
+                                                    siteIndex > 0 &&
+                                                    toggleOf(
+                                                        `${group.key}/${previous.input}`
+                                                    ).isOpen,
+                                                arrowPx: siteArrowPx,
+                                                className: 'conduction__site',
+                                                toggle: siteToggle,
+                                                label:
+                                                    routes.length === 1
+                                                        ? `${abbreviationOf(input)} → ${abbreviationOf(routes[0].terminal)}`
+                                                        : abbreviationOf(input),
+                                                totals: singleRouteTotalsOf(
+                                                    routes
+                                                ),
+                                            }),
+                                            ...(siteToggle.isOpen
+                                                ? routesView(
+                                                      routes,
+                                                      siteKey,
+                                                      true,
+                                                      [
+                                                          streamGuide,
+                                                          {
+                                                              px: siteArrowPx,
+                                                              ends: true,
+                                                          },
+                                                      ]
+                                                  )
+                                                : []),
+                                        ]
+                                    }
+                                )}
                         </tbody>
                     )
                 })}
@@ -771,30 +851,34 @@ const nestedRouteArrowPx = siteArrowPx + headingStepPx
 const startArrowTipAboveRowBottomPx = 10
 const nestedArrowTipAboveRowBottomPx = 8
 
-function guideStyleOf(guides: number[], openArrowPx?: number): GuideStyle {
-    const lines = [
-        ...guides.map((px) => ({ px, size: '1px 100%', y: '0px' })),
-        ...(openArrowPx === undefined
-            ? []
-            : [
-                  {
-                      px: openArrowPx,
-                      size: `1px ${openArrowPx === startArrowPx ? startArrowTipAboveRowBottomPx : nestedArrowTipAboveRowBottomPx}px`,
-                      y: '100%',
-                  },
-              ]),
-    ]
+function passingThrough(guides: Guide[]) {
+    return guides.map(({ px }) => ({ px, ends: false }))
+}
+
+function guideStyleOf(guides: Guide[], openArrowPx?: number): GuideStyle {
+    const lines = guides.flatMap(guideLinesOf)
+
+    if (openArrowPx !== undefined) {
+        const tipPx =
+            openArrowPx === startArrowPx
+                ? startArrowTipAboveRowBottomPx
+                : nestedArrowTipAboveRowBottomPx
+
+        lines.push({
+            image: dashedLine,
+            size: `1px ${tipPx}px`,
+            position: `${openArrowPx}px 100%`,
+        })
+    }
 
     if (lines.length === 0) {
         return {}
     }
 
     const style: GuideStyle = {
-        '--guide-images': lines.map(() => guideLine).join(', '),
+        '--guide-images': lines.map(({ image }) => image).join(', '),
         '--guide-sizes': lines.map(({ size }) => size).join(', '),
-        '--guide-positions': lines
-            .map(({ px, y }) => `${px}px ${y}`)
-            .join(', '),
+        '--guide-positions': lines.map(({ position }) => position).join(', '),
     }
 
     return style
@@ -804,10 +888,51 @@ type GuideStyle = Partial<Record<`--guide-${string}`, string>>
 
 interface RowLayout {
     indentPx: number
-    guides: number[]
+    guides: Guide[]
+    rowsBefore?: RouteRow[]
 }
 
-const guideLine =
+interface Guide {
+    px: number
+    ends: boolean
+}
+
+function guideLinesOf({ px, ends }: Guide) {
+    if (!ends) {
+        return [
+            { image: dashedLine, size: '1px 100%', position: `${px}px 0px` },
+        ]
+    }
+
+    const capBottomPx = footAboveRowBottomPx + footThicknessPx
+    const capTopPx = capBottomPx + capHeightPx
+
+    return [
+        {
+            image: dashedLine,
+            size: `1px calc(100% - ${capTopPx}px)`,
+            position: `${px}px 0px`,
+        },
+        {
+            image: solidLine,
+            size: `1px ${capHeightPx}px`,
+            position: `${px}px calc(100% - ${capBottomPx}px)`,
+        },
+        {
+            image: solidLine,
+            size: `7px ${footThicknessPx}px`,
+            position: `${px}px calc(100% - ${footAboveRowBottomPx}px)`,
+        },
+    ]
+}
+
+const footAboveRowBottomPx = 6
+const footThicknessPx = 1
+const capHeightPx = 3
+
+const solidLine = 'linear-gradient(var(--border-strong), var(--border-strong))'
+
+const dashedLine =
     'repeating-linear-gradient(to bottom, var(--border-strong) 0 3px, transparent 3px 6px)'
 
 function lengthEstimateOf(

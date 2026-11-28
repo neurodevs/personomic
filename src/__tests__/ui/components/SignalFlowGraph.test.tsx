@@ -1520,7 +1520,14 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
                 stream: ['23px 100%'],
                 site: ['23px 0px', '39px 100%'],
                 connection: ['23px 0px', '39px 0px'],
-                total: ['23px 0px', '39px 0px'],
+                total: [
+                    '23px 0px',
+                    '23px calc(100% - 7px)',
+                    '23px calc(100% - 6px)',
+                    '39px 0px',
+                    '39px calc(100% - 7px)',
+                    '39px calc(100% - 6px)',
+                ],
             },
             'Did not drop a line from each open toggle through its rows!'
         )
@@ -1541,6 +1548,163 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
             ['1px 10px', '1px 100%, 1px 8px'],
             'Did not start each line at the tip of its open toggle!'
         )
+    }
+
+    @test()
+    protected static async endsEachLineWithAFootAtItsLastRow() {
+        this.renderExpanded(<SignalFlowGraph flow={this.streamFlow} />)
+
+        assert.isEqualDeep(
+            this.rowFeet,
+            [
+                ['C-tactile', []],
+                ['CL → Re', []],
+                ['CL → Re', []],
+                ['Total', ['39px']],
+                ['CC → Re', []],
+                ['CC → Re', []],
+                ['Total', ['23px', '39px']],
+                ['Aβ', []],
+                ['AL → Re', []],
+                ['AL → Re', []],
+                ['Total', ['23px', '39px']],
+            ],
+            'Did not end each line with a foot at its last row!'
+        )
+    }
+
+    @test()
+    protected static async keepsThePiecesOfAFootFromOverlapping() {
+        this.renderExpanded(<SignalFlowGraph flow={this.chainFlow} />)
+
+        const { style } = this.estimateTableRows.at(-1)!.cells[0]
+
+        assert.isEqualDeep(
+            [
+                style.getPropertyValue('--guide-sizes'),
+                style.getPropertyValue('--guide-positions'),
+            ],
+            [
+                '1px calc(100% - 10px), 1px 3px, 7px 1px',
+                '23px 0px, 23px calc(100% - 7px), 23px calc(100% - 6px)',
+            ],
+            'Did not keep the pieces of a foot from overlapping!'
+        )
+    }
+
+    @test()
+    protected static async endsALineAtItsLastEntryWhenThatIsClosed() {
+        render(<SignalFlowGraph flow={this.streamFlow} />)
+
+        fireEvent.click(this.estimateToggle('C-tactile'))
+
+        assert.isEqualDeep(
+            this.rowFeet,
+            [
+                ['C-tactile', []],
+                ['CL → Re', []],
+                ['CC → Re', ['23px']],
+                ['Aβ', []],
+            ],
+            'Did not end a line at its last entry when that is closed!'
+        )
+    }
+
+    @test()
+    protected static async endsALineAfterTheLastOfSeveralRoutes() {
+        this.renderExpanded(<SignalFlowGraph flow={this.branchingFlow} />)
+
+        assert.isEqualDeep(
+            this.rowFeet.map(([, feet]) => feet),
+            [[], [], [], ['39px'], [], [], ['23px', '39px']],
+            'Did not end a line after the last of several routes!'
+        )
+    }
+
+    @test()
+    protected static async endsALineAfterTheLastSideOfARoute() {
+        this.renderExpanded(<SignalFlowGraph flow={this.sidedFlow} />)
+
+        assert.isEqualDeep(
+            this.rowFeet.map(([, feet]) => feet),
+            [[], [], [], [], [], [], [], ['23px']],
+            'Did not end a line after the last side of a route!'
+        )
+    }
+
+    @test()
+    protected static async endsALineAtTheLastConnectionWithoutATotal() {
+        this.renderExpanded(<SignalFlowGraph flow={this.detailedFlow} />)
+
+        assert.isEqualDeep(
+            this.rowFeet.slice(0, 2).map(([, feet]) => feet),
+            [[], ['23px']],
+            'Did not end a line at the last connection without a total!'
+        )
+    }
+
+    @test()
+    protected static async spacesEntriesThatFollowAnOpenEntry() {
+        this.renderExpanded(<SignalFlowGraph flow={this.streamFlow} />)
+
+        assert.isEqualDeep(
+            this.spacedRows,
+            ['CC → Re', 'Aβ'],
+            'Did not space entries that follow an open entry!'
+        )
+    }
+
+    @test()
+    protected static async spacesRoutesThatFollowAnOpenRoute() {
+        this.renderExpanded(<SignalFlowGraph flow={this.branchingFlow} />)
+
+        assert.isEqualDeep(
+            this.spacedRows,
+            ['to Cortex'],
+            'Did not space routes that follow an open route!'
+        )
+    }
+
+    @test()
+    protected static async keepsEntriesCompactAfterAClosedEntry() {
+        render(<SignalFlowGraph flow={this.streamFlow} />)
+
+        fireEvent.click(this.estimateToggle('C-tactile'))
+
+        assert.isEqualDeep(
+            this.spacedRows,
+            ['Aβ'],
+            'Did not keep entries compact after a closed entry!'
+        )
+    }
+
+    private static get rowFeet() {
+        return this.estimateTableRows.map((row) => {
+            const cell = row.cells[0]
+            const positions = this.guidePositions(cell)
+            const feet = cell.style
+                .getPropertyValue('--guide-sizes')
+                .split(/,\s*/)
+                .flatMap((size, index) =>
+                    size === '7px 1px' ? [positions[index].split(' ')[0]] : []
+                )
+
+            return [cell.textContent, feet]
+        })
+    }
+
+    private static get spacedRows() {
+        return this.estimateTableRows
+            .filter((row) => row.classList.contains('conduction__spaced'))
+            .map((row) => row.cells[0].textContent)
+    }
+
+    private static get estimateTableRows() {
+        const table = screen.getByRole('table', {
+            name: /Conduction estimates/,
+        })
+
+        return [...table.querySelectorAll<HTMLTableRowElement>('tbody tr')]
     }
 
     @test()

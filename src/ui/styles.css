@@ -3481,3 +3481,16 @@ input.event-markers__name,
   background-position: var(--guide-positions, 0 0);
   background-repeat: no-repeat;
 }
+
+.conduction__spaced > .conduction__start {
+  padding-top: 28px;
+}
+
+.conduction__spaced > .conduction__site,
+.conduction__spaced > .conduction__route {
+  padding-top: 22px;
+}
+
+.conduction__table .conduction__spaced > td {
+  padding-top: 20px;
+}
