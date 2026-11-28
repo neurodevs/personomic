@@ -107,16 +107,35 @@ export default class AppTest extends AbstractPackageTest {
     protected static async keepsTheModelAfterVisitingAnotherTab() {
         render(<App />)
         this.chooseTab('Models')
+        act(() =>
+            this.orchestratorSocket.receive({
+                templates: [
+                    {
+                        fileName: 'demo.json',
+                        template: {
+                            schemaVersion: 1,
+                            name: 'Demo',
+                            flow: {
+                                nodes: [
+                                    { id: 'a', label: 'A', abbreviation: 'A' },
+                                ],
+                                edges: [],
+                            },
+                        },
+                    },
+                ],
+            })
+        )
         fireEvent.change(
             screen.getByRole('combobox', { name: 'Flow template' }),
-            { target: { value: 'cTactileAfferent' } }
+            { target: { value: 'demo.json' } }
         )
 
         this.chooseTab('Session')
         this.chooseTab('Models')
 
-        assert.isNull(
-            screen.queryByText('No structures yet.'),
+        assert.isTrue(
+            screen.queryByText('No structures yet.') === null,
             'Lost the model after visiting another tab!'
         )
     }

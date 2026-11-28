@@ -2978,6 +2978,12 @@ input.event-markers__name,
   font-weight: 600;
 }
 
+.models__error {
+  margin: 0;
+  color: #e5484d;
+  font-size: 12px;
+}
+
 .models__intro,
 .models__empty {
   margin: 0;
@@ -3268,6 +3274,18 @@ input.event-markers__name,
   font-size: 12px;
   font-weight: 600;
   text-align: left;
+}
+
+.conduction__route {
+  padding: 10px 12px 4px 20px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  text-align: left;
+}
+
+.conduction__arrival {
+  color: var(--text-primary);
 }
 
 .conduction__group + .conduction__group .conduction__start {

@@ -60,6 +60,7 @@ const STOP_TIMEOUT_MS = 10000
 const SAY_VOICE_LINE = /^(.+?)\s+[a-z]{2,3}_[A-Za-z0-9]+\s+#/
 
 const PROTOCOLS_DIRECTORY = '~/Personomic/Protocols'
+const FLOW_TEMPLATES_DIRECTORY = '~/Personomic/Models'
 const UNTITLED_PROTOCOL_FILE_STEM = 'untitled-protocol'
 const REMOVED_PROTOCOLS_FOLDER = 'Removed'
 
@@ -268,6 +269,29 @@ async function listProtocols() {
     }
 
     return { protocols }
+}
+
+async function listFlowTemplates() {
+    const directory = absolutePathFor(FLOW_TEMPLATES_DIRECTORY)
+    const templates = []
+
+    for (const fileName of await jsonFileNamesIn(directory)) {
+        try {
+            const template = JSON.parse(
+                await readFile(path.join(directory, fileName), 'utf8')
+            )
+
+            if (!isPlainObject(template)) {
+                throw new Error('It does not hold a flow template.')
+            }
+
+            templates.push({ fileName, template })
+        } catch (err) {
+            console.error(`Skipping flow template ${fileName}: ${err.message}`)
+        }
+    }
+
+    return { templates }
 }
 
 async function jsonFileNamesIn(directory) {
@@ -626,6 +650,10 @@ async function handle(message) {
 
     if (command === 'listProtocols') {
         return await listProtocols()
+    }
+
+    if (command === 'listFlowTemplates') {
+        return await listFlowTemplates()
     }
 
     if (command === 'saveProtocol') {

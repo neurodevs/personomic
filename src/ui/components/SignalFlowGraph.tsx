@@ -250,6 +250,7 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
         nodes.find((node) => node.id === id)?.abbreviation ?? id
     const labelOf = (id: string) =>
         nodes.find((node) => node.id === id)?.label ?? id
+    const columnCount = 6
 
     return (
         <div className="conduction">
@@ -257,7 +258,7 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
                 <caption className="conduction__caption">
                     Conduction estimates
                     <span className="conduction__note">
-                        {` for someone ${heightText(heightCm, units)} tall · time = length ÷ average speed`}
+                        {` for someone ${heightText(heightCm, units)} tall · time = length ÷ average speed · arrival = time since the start`}
                     </span>
                 </caption>
                 <thead>
@@ -267,57 +268,55 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
                         <th className="conduction__number">Speed</th>
                         <th className="conduction__number">Length</th>
                         <th className="conduction__number">Time</th>
+                        <th className="conduction__number">Arrival</th>
                     </tr>
                 </thead>
-                {startingGroupsOf(flow).map(
-                    ({ input, connections, isChain }) => {
-                        const lengthsCm = connections.map((connection) =>
-                            personLengthCmOf(connection, heightCm)
-                        )
-                        const timesMs = connections.map(
-                            ({ fibers = [] }, index) => {
-                                const lengthCm = lengthsCm[index]
-                                return fibers.map((fiber) =>
-                                    lengthCm === undefined
-                                        ? undefined
-                                        : msToTravel(
-                                              lengthCm,
-                                              averageMpsOf(fiber)
-                                          )
-                                )
-                            }
-                        )
-                        const canTotal =
-                            isChain &&
-                            timesMs.every(
-                                (times) =>
-                                    times.length === 1 && times[0] !== undefined
-                            )
+                {startingRoutesOf(flow).map(({ input, routes }) => (
+                    <tbody key={input} className="conduction__group">
+                        <tr>
+                            <th
+                                colSpan={columnCount}
+                                scope="colgroup"
+                                className="conduction__start"
+                            >
+                                {labelOf(input)}
+                            </th>
+                        </tr>
+                        {routes.flatMap((route, routeIndex) => {
+                            const rows = routeRowsOf(route, heightCm)
 
-                        return (
-                            <tbody key={input} className="conduction__group">
-                                <tr>
-                                    <th
-                                        colSpan={5}
-                                        scope="colgroup"
-                                        className="conduction__start"
-                                    >
-                                        {labelOf(input)}
-                                    </th>
-                                </tr>
-                                {connections.flatMap((connection, index) => {
-                                    const lengthCm = lengthsCm[index]
-                                    const fibers = connection.fibers?.length
-                                        ? connection.fibers
-                                        : [undefined]
-
-                                    return fibers.map((fiber, fiberIndex) => (
+                            return [
+                                routes.length > 1 && (
+                                    <tr key={`${routeIndex}-to`}>
+                                        <th
+                                            colSpan={columnCount}
+                                            scope="colgroup"
+                                            className="conduction__route"
+                                        >
+                                            {routeHeadingOf(
+                                                route,
+                                                labelOf,
+                                                abbreviationOf
+                                            )}
+                                        </th>
+                                    </tr>
+                                ),
+                                ...rows.map(
+                                    ({
+                                        connection,
+                                        fiber,
+                                        fiberIndex,
+                                        fiberCount,
+                                        lengthCm,
+                                        timeMs,
+                                        arrivalMs,
+                                    }) => (
                                         <tr
-                                            key={`${connection.id}-${fiberIndex}`}
+                                            key={`${routeIndex}-${connection.id}-${fiberIndex}`}
                                         >
                                             {fiberIndex === 0 && (
                                                 <td
-                                                    rowSpan={fibers.length}
+                                                    rowSpan={fiberCount}
                                                     className="conduction__connection"
                                                 >
                                                     {`${abbreviationOf(connection.source)} → ${abbreviationOf(connection.target)}`}
@@ -363,7 +362,7 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
                                             </td>
                                             {fiberIndex === 0 && (
                                                 <td
-                                                    rowSpan={fibers.length}
+                                                    rowSpan={fiberCount}
                                                     className="conduction__number"
                                                 >
                                                     {lengthCm === undefined
@@ -375,39 +374,49 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
                                                 </td>
                                             )}
                                             <td className="conduction__number">
-                                                {timeText(
-                                                    timesMs[index][fiberIndex]
-                                                )}
+                                                {timeText(timeMs)}
+                                            </td>
+                                            <td className="conduction__number conduction__arrival">
+                                                {timeText(arrivalMs)}
                                             </td>
                                         </tr>
-                                    ))
-                                })}
-                                {canTotal && (
-                                    <tr className="conduction__total">
+                                    )
+                                ),
+                                canTotal(route, rows) && (
+                                    <tr
+                                        key={`${routeIndex}-total`}
+                                        className="conduction__total"
+                                    >
                                         <th colSpan={3} scope="row">
                                             Total
                                         </th>
                                         <td className="conduction__number">
                                             {lengthText(
-                                                sumOf(lengthsCm),
+                                                sumOf(
+                                                    rows.map(
+                                                        ({ lengthCm }) =>
+                                                            lengthCm
+                                                    )
+                                                ),
                                                 units
                                             )}
                                         </td>
                                         <td className="conduction__number">
                                             {timeText(
                                                 sumOf(
-                                                    timesMs.map(
-                                                        ([time]) => time
+                                                    rows.map(
+                                                        ({ timeMs }) => timeMs
                                                     )
                                                 )
                                             )}
                                         </td>
+                                        <td />
                                     </tr>
-                                )}
-                            </tbody>
-                        )
-                    }
-                )}
+                                ),
+                            ]
+                        })}
+                    </tbody>
+                ))}
             </table>
         </div>
     )
@@ -421,40 +430,106 @@ interface ConductionTableProps {
 
 const notShown = '—'
 
-function startingGroupsOf(flow: Flow) {
+interface Route {
+    terminal: string
+    connections: Connection[]
+    loopsBack: boolean
+}
+
+function startingRoutesOf(flow: Flow) {
     return inputsOf(flow)
-        .map((input) => {
-            const connections: Connection[] = []
-            const visited = [input]
-            let returnsToAVisitedStructure = false
+        .map((input) => ({ input, routes: routesFrom(flow, input, []) }))
+        .filter(({ routes }) => routes.length > 0)
+}
 
-            for (let index = 0; index < visited.length; index++) {
-                const outgoing = flow.edges.filter(
-                    ({ source }) => source === visited[index]
-                )
+function routesFrom(
+    flow: Flow,
+    structure: string,
+    path: Connection[]
+): Route[] {
+    const outgoing = flow.edges.filter(({ source }) => source === structure)
+    const passed = new Set([...path.map(({ source }) => source), structure])
 
-                for (const connection of outgoing) {
-                    connections.push(connection)
+    if (outgoing.length === 0) {
+        return path.length > 0
+            ? [{ terminal: structure, connections: path, loopsBack: false }]
+            : []
+    }
 
-                    if (visited.includes(connection.target)) {
-                        returnsToAVisitedStructure = true
-                    } else {
-                        visited.push(connection.target)
-                    }
-                }
+    return outgoing.flatMap((connection) => {
+        const nextPath = [...path, connection]
+
+        return passed.has(connection.target)
+            ? [
+                  {
+                      terminal: connection.target,
+                      connections: nextPath,
+                      loopsBack: true,
+                  },
+              ]
+            : routesFrom(flow, connection.target, nextPath)
+    })
+}
+
+function routeHeadingOf(
+    route: Route,
+    labelOf: (id: string) => string,
+    abbreviationOf: (id: string) => string
+) {
+    const passedThrough = route.connections
+        .slice(0, -1)
+        .map(({ target }) => abbreviationOf(target))
+
+    return passedThrough.length > 0
+        ? `to ${labelOf(route.terminal)} via ${passedThrough.join(' → ')}`
+        : `to ${labelOf(route.terminal)}`
+}
+
+function routeRowsOf(route: Route, heightCm: number) {
+    let arrivedMs: number | undefined = 0
+
+    return route.connections.flatMap((connection) => {
+        const lengthCm = personLengthCmOf(connection, heightCm)
+        const fibers: (Fiber | undefined)[] = connection.fibers?.length
+            ? connection.fibers
+            : [undefined]
+        const startedMs = arrivedMs
+
+        const rows = fibers.map((fiber, fiberIndex) => {
+            const timeMs =
+                fiber && lengthCm !== undefined
+                    ? msToTravel(lengthCm, averageMpsOf(fiber))
+                    : undefined
+
+            return {
+                connection,
+                fiber,
+                fiberIndex,
+                fiberCount: fibers.length,
+                lengthCm,
+                timeMs,
+                arrivalMs:
+                    startedMs !== undefined && timeMs !== undefined
+                        ? startedMs + timeMs
+                        : undefined,
             }
-
-            const isChain =
-                !returnsToAVisitedStructure &&
-                visited.every(
-                    (id) =>
-                        flow.edges.filter(({ source }) => source === id)
-                            .length <= 1
-                )
-
-            return { input, connections, isChain }
         })
-        .filter(({ connections }) => connections.length > 0)
+
+        arrivedMs = rows.length === 1 ? rows[0].arrivalMs : undefined
+
+        return rows
+    })
+}
+
+function canTotal(route: Route, rows: ReturnType<typeof routeRowsOf>) {
+    return (
+        !route.loopsBack &&
+        rows.length === route.connections.length &&
+        rows.every(
+            ({ lengthCm, timeMs }) =>
+                lengthCm !== undefined && timeMs !== undefined
+        )
+    )
 }
 
 function personLengthCmOf(connection: Connection, heightCm: number) {

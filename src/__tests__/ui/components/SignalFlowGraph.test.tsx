@@ -50,8 +50,8 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
     protected static async listsNoConnectionsBesideTheGraph() {
         render(<SignalFlowGraph flow={this.flow} />)
 
-        assert.isNull(
-            screen.queryByRole('list'),
+        assert.isTrue(
+            screen.queryByRole('list') === null,
             'Listed connections beside the graph!'
         )
     }
@@ -267,8 +267,8 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
             )
         })
 
-        assert.isNull(
-            screen.queryByRole('tooltip'),
+        assert.isTrue(
+            screen.queryByRole('tooltip') === null,
             'Did not hide the details after leaving the connection!'
         )
     }
@@ -413,8 +413,8 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
 
         fireEvent.click(this.settingsButton)
 
-        assert.isNull(
-            screen.queryByRole('checkbox', { name: 'Left' }),
+        assert.isTrue(
+            screen.queryByRole('checkbox', { name: 'Left' }) === null,
             'Did not close settings with the gear!'
         )
     }
@@ -438,8 +438,8 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
         render(<SignalFlowGraph flow={this.flow} />)
         this.openSettings()
 
-        assert.isNull(
-            screen.queryByRole('radiogroup', { name: 'Units' }),
+        assert.isTrue(
+            screen.queryByRole('radiogroup', { name: 'Units' }) === null,
             'Offered units without lengths!'
         )
     }
@@ -508,8 +508,9 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
     protected static async showsNoEstimatesTableWithoutLengths() {
         render(<SignalFlowGraph flow={this.flow} />)
 
-        assert.isNull(
-            screen.queryByRole('table', { name: /Conduction estimates/ }),
+        assert.isTrue(
+            screen.queryByRole('table', { name: /Conduction estimates/ }) ===
+                null,
             'Showed an estimates table without lengths!'
         )
     }
@@ -526,7 +527,7 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
             [...table.querySelectorAll('thead th')].map(
                 (header) => header.textContent
             ),
-            ['Connection', 'Fiber', 'Speed', 'Length', 'Time'],
+            ['Connection', 'Fiber', 'Speed', 'Length', 'Time', 'Arrival'],
             'Did not show single length and time columns!'
         )
     }
@@ -538,16 +539,24 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
         assert.isEqualDeep(
             this.estimateRows,
             [
-                ['Receptor[5]'],
-                ['R → Re', 'Slow unmyelinated', '1.5 m/s', '20 cm', '133 ms'],
+                ['Receptor[6]'],
+                [
+                    'R → Re',
+                    'Slow unmyelinated',
+                    '1.5 m/s',
+                    '20 cm',
+                    '133 ms',
+                    '133 ms',
+                ],
                 [
                     'Re → Cx crosses midline',
                     'Fast myelinated',
                     '30 m/s',
                     '50 cm',
                     '17 ms',
+                    '150 ms',
                 ],
-                ['Total[3]', '70 cm', '150 ms'],
+                ['Total[3]', '70 cm', '150 ms', ''],
             ],
             'Did not tabulate each starting point with average speeds and a total!'
         )
@@ -560,15 +569,16 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
         assert.isEqualDeep(
             this.estimateRows,
             [
-                ['Relay[5]'],
+                ['Relay[6]'],
                 [
                     'Re → Cx crosses midline',
                     'Fast fiber myelinated',
                     '30 m/s',
                     '50 cm',
                     '17 ms',
+                    '17 ms',
                 ],
-                ['Slow fiber unmyelinated', '1 m/s', '500 ms'],
+                ['Slow fiber unmyelinated', '1 m/s', '500 ms', '500 ms'],
             ],
             'Did not list each fiber of a connection without a total!'
         )
@@ -580,7 +590,14 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
 
         assert.isEqualDeep(
             this.estimateRows[1],
-            ['R → Re', 'Slow unmyelinated', '4.9 ft/s', '8 in', '133 ms'],
+            [
+                'R → Re',
+                'Slow unmyelinated',
+                '4.9 ft/s',
+                '8 in',
+                '133 ms',
+                '133 ms',
+            ],
             'Did not tabulate in imperial units!'
         )
     }
@@ -604,13 +621,70 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
         assert.isEqualDeep(
             this.estimateRows.map(([first]) => first),
             [
-                'Receptor[5]',
+                'Receptor[6]',
                 'R → Re',
                 'Re → Cx crosses midline',
                 'Cx → Re crosses midline',
             ],
             'Did not list a looping chain without a total!'
         )
+    }
+
+    @test()
+    protected static async tabulatesEachRouteOfABranchingStartWithItsOwnTotal() {
+        render(<SignalFlowGraph flow={this.branchingFlow} />)
+
+        assert.isEqualDeep(
+            this.estimateRows,
+            [
+                ['Receptor[6]'],
+                ['to Relay[6]'],
+                [
+                    'R → Re',
+                    'Slow unmyelinated',
+                    '1.5 m/s',
+                    '20 cm',
+                    '133 ms',
+                    '133 ms',
+                ],
+                ['Total[3]', '20 cm', '133 ms', ''],
+                ['to Cortex[6]'],
+                [
+                    'R → Cx crosses midline',
+                    'Fast myelinated',
+                    '30 m/s',
+                    '50 cm',
+                    '17 ms',
+                    '17 ms',
+                ],
+                ['Total[3]', '50 cm', '17 ms', ''],
+            ],
+            'Did not tabulate each route of a branching start with its own total!'
+        )
+    }
+
+    @test()
+    protected static async namesTheStructuresARoutePassesThrough() {
+        const flow = this.chainFlow
+        flow.edges.push({ ...flow.edges[1], id: 'skip', source: 'receptor' })
+        render(<SignalFlowGraph flow={flow} />)
+
+        assert.isEqualDeep(
+            this.estimateRows
+                .map(([first]) => first)
+                .filter((first) => first?.startsWith('to ')),
+            ['to Cortex via Re[6]', 'to Cortex[6]'],
+            'Did not name the structures a route passes through!'
+        )
+    }
+
+    private static get branchingFlow(): Flow {
+        const [toRelay, toCortex] = this.chainFlow.edges
+
+        return {
+            nodes: this.flow.nodes,
+            edges: [toRelay, { ...toCortex, id: 'skip', source: 'receptor' }],
+        }
     }
 
     private static get estimateRows() {
@@ -685,8 +759,8 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
         render(<SignalFlowGraph flow={this.flow} />)
         this.openSettings()
 
-        assert.isNull(
-            screen.queryByLabelText('Height (cm)'),
+        assert.isTrue(
+            screen.queryByLabelText('Height (cm)') === null,
             'Offered a height without lengths!'
         )
     }
