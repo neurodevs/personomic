@@ -7,6 +7,7 @@ import sendToOrchestrator, {
 } from '../functions/sendToOrchestrator'
 import { Downsampling } from './components/StreamPlot'
 import useWarningBeforeLeaving from './hooks/useWarningBeforeLeaving'
+import ModelsView, { emptyModel, Model } from './views/ModelsView'
 import ProtocolsView, {
     hasUnsavedChanges,
     ProtocolContents,
@@ -18,6 +19,7 @@ import SessionView from './views/SessionView'
 const viewLabels: Record<View, string> = {
     session: 'Session',
     protocols: 'Protocols',
+    models: 'Models',
     demo: 'Demo',
 }
 
@@ -37,6 +39,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
     const [protocolFiles, setProtocolFiles] = useState<ProtocolFile[]>()
     const [listingError, setListingError] = useState<string>()
     const [selectedProtocolIndex, setSelectedProtocolIndex] = useState<number>()
+    const [model, setModel] = useState<Model>(emptyModel)
 
     useEffect(() => {
         sendToOrchestrator<{ protocols?: ListedProtocolFile[] }>(
@@ -113,6 +116,15 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                     />
                 </div>
             )}
+            {view === 'models' && (
+                <div
+                    role="tabpanel"
+                    id={panelIdOf('models')}
+                    aria-labelledby={tabIdOf('models')}
+                >
+                    <ModelsView model={model} onModelChange={setModel} />
+                </div>
+            )}
             {view === 'demo' && (
                 <div
                     role="tabpanel"
@@ -132,7 +144,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
 
 export default App
 
-type View = 'session' | 'protocols' | 'demo'
+type View = 'session' | 'protocols' | 'models' | 'demo'
 
 interface ListedProtocolFile {
     fileName: string

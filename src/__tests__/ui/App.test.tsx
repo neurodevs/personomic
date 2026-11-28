@@ -1,12 +1,14 @@
 import { test, assert } from '@neurodevs/node-tdd'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 
+import { FakeLateralFlowGraph } from '@neurodevs/react-connectivity-graphs/build/exports.js'
 import FakeStreamMonitor, {
     lastStreamMonitorProps,
     numStreamMonitorMounts,
 } from '../../testDoubles/StreamMonitor/FakeStreamMonitor'
 import FakeWebSocket from '../../testDoubles/WebSocket/FakeWebSocket'
 import App from '../../ui/App'
+import { setLateralFlowGraphComponent } from '../../ui/components/SignalFlowGraph'
 import { setWebSocketComponent } from '../../ui/components/StreamMonitor'
 import { setIdentifierScanner } from '../../ui/hooks/useBiosensorChoices'
 import { setStreamMonitorComponent } from '../../ui/views/SessionView'
@@ -17,6 +19,7 @@ export default class AppTest extends AbstractPackageTest {
         await super.beforeEach()
 
         setStreamMonitorComponent(FakeStreamMonitor)
+        setLateralFlowGraphComponent(FakeLateralFlowGraph)
         setWebSocketComponent(FakeWebSocket as any)
         FakeWebSocket.resetTestDouble()
         setIdentifierScanner(() => () => {})
@@ -90,13 +93,31 @@ export default class AppTest extends AbstractPackageTest {
     }
 
     @test()
-    protected static async offersADemoTabAfterSessionAndProtocols() {
+    protected static async offersModelsAndDemoTabsAfterSessionAndProtocols() {
         render(<App />)
 
         assert.isEqualDeep(
             this.tabNames,
-            ['Session', 'Protocols', 'Demo'],
-            'Did not offer a Demo tab after Session and Protocols!'
+            ['Session', 'Protocols', 'Models', 'Demo'],
+            'Did not offer Models and Demo tabs after Session and Protocols!'
+        )
+    }
+
+    @test()
+    protected static async keepsTheModelAfterVisitingAnotherTab() {
+        render(<App />)
+        this.chooseTab('Models')
+        fireEvent.change(
+            screen.getByRole('combobox', { name: 'Flow template' }),
+            { target: { value: 'cTactileAfferent' } }
+        )
+
+        this.chooseTab('Session')
+        this.chooseTab('Models')
+
+        assert.isNull(
+            screen.queryByText('No structures yet.'),
+            'Lost the model after visiting another tab!'
         )
     }
 
@@ -157,7 +178,7 @@ export default class AppTest extends AbstractPackageTest {
 
         assert.isEqualDeep(
             this.tabNames,
-            ['Session', 'Protocols'],
+            ['Session', 'Protocols', 'Models'],
             'Offered a Demo tab inside the demo!'
         )
     }
