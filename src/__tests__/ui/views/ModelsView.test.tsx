@@ -56,7 +56,7 @@ export default class ModelsViewTest extends AbstractPackageTest {
                 'CT (cheek)',
                 'Sp5C',
                 'VMpo',
-                'post-IC',
+                'Idfp',
             ],
             'Did not add the C-tactile pathway from the template!'
         )
@@ -97,15 +97,15 @@ export default class ModelsViewTest extends AbstractPackageTest {
     }
 
     @test()
-    protected static async endsAtThePosteriorInsula() {
+    protected static async endsAtTheDorsalFundusOfThePosteriorInsula() {
         this.render()
 
         this.choose('Flow template', 'cTactileAfferent')
 
         assert.isEqualDeep(
-            this.connectionsFrom(['vmpo', 'postIC']),
-            ['vmpo → postIC · ipsilateral'],
-            'Did not end at the posterior insula!'
+            this.connectionsFrom(['vmpo', 'idfp']),
+            ['vmpo → idfp · ipsilateral'],
+            'Did not end at the dorsal fundus of the posterior insula!'
         )
     }
 
@@ -159,7 +159,7 @@ export default class ModelsViewTest extends AbstractPackageTest {
                 ['sp5c-vmpo', [true]],
                 ['spL1Cervical-vmpo', [true]],
                 ['spL1Lumbosacral-vmpo', [true]],
-                ['vmpo-postIC', [true]],
+                ['vmpo-idfp', [true]],
             ],
             'Did not mark which CT pathway fibers are myelinated!'
         )
@@ -175,7 +175,7 @@ export default class ModelsViewTest extends AbstractPackageTest {
             this.latestModel.flow.edges
                 .filter(({ scalesWithHeight }) => !scalesWithHeight)
                 .map(({ id }) => id),
-            ['ctCheek-sp5c', 'sp5c-vmpo', 'vmpo-postIC'],
+            ['ctCheek-sp5c', 'sp5c-vmpo', 'vmpo-idfp'],
             'Did not keep head lengths from scaling with height!'
         )
     }

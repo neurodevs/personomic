@@ -56,10 +56,13 @@ const SignalFlowGraph: React.FC<SignalFlowGraphProps> = ({
     ) => {
         const card = cardRef.current?.getBoundingClientRect()
 
+        const x = event.clientX - (card?.left ?? 0)
+
         setHovered({
             connectionId: connectionIdOf(edge.id),
-            x: event.clientX - (card?.left ?? 0),
+            x,
             y: event.clientY - (card?.top ?? 0),
+            opensLeftward: !!card?.width && x > card.width / 2,
         })
     }
 
@@ -155,29 +158,15 @@ const SignalFlowGraph: React.FC<SignalFlowGraphProps> = ({
                     onEdgeMouseLeave={() => setHovered(undefined)}
                 />
                 {hovered && hoveredConnection && (
-                    <div
-                        role="tooltip"
-                        className="signal-flow__tooltip"
-                        style={{ left: hovered.x + 14, top: hovered.y + 14 }}
-                    >
-                        {detailLinesOf(
+                    <ConnectionTooltip
+                        hovered={hovered}
+                        details={detailsOf(
                             hoveredConnection,
                             nodes,
                             heightCm,
                             units
-                        ).map((line, index) => (
-                            <div
-                                key={index}
-                                className={
-                                    index === 0
-                                        ? 'signal-flow__tooltip-title'
-                                        : 'signal-flow__tooltip-line'
-                                }
-                            >
-                                {line}
-                            </div>
-                        ))}
-                    </div>
+                        )}
+                    />
                 )}
             </div>
             {hasLengths(flow) && (
@@ -437,6 +426,7 @@ function startingGroupsOf(flow: Flow) {
         .map((input) => {
             const connections: Connection[] = []
             const visited = [input]
+            let returnsToAVisitedStructure = false
 
             for (let index = 0; index < visited.length; index++) {
                 const outgoing = flow.edges.filter(
@@ -445,16 +435,22 @@ function startingGroupsOf(flow: Flow) {
 
                 for (const connection of outgoing) {
                     connections.push(connection)
-                    if (!visited.includes(connection.target)) {
+
+                    if (visited.includes(connection.target)) {
+                        returnsToAVisitedStructure = true
+                    } else {
                         visited.push(connection.target)
                     }
                 }
             }
 
-            const isChain = visited.every(
-                (id) =>
-                    flow.edges.filter(({ source }) => source === id).length <= 1
-            )
+            const isChain =
+                !returnsToAVisitedStructure &&
+                visited.every(
+                    (id) =>
+                        flow.edges.filter(({ source }) => source === id)
+                            .length <= 1
+                )
 
             return { input, connections, isChain }
         })
@@ -537,49 +533,103 @@ interface HoveredConnection {
     connectionId: string
     x: number
     y: number
+    opensLeftward: boolean
+}
+
+const ConnectionTooltip: React.FC<ConnectionTooltipProps> = ({
+    hovered,
+    details,
+}) => {
+    const { x, y, opensLeftward } = hovered
+    const cursorGap = 14
+
+    return (
+        <div
+            role="tooltip"
+            className={
+                opensLeftward
+                    ? 'signal-flow__tooltip signal-flow__tooltip--leftward'
+                    : 'signal-flow__tooltip'
+            }
+            style={{
+                left: opensLeftward ? x - cursorGap : x + cursorGap,
+                top: y + cursorGap,
+            }}
+        >
+            <div className="signal-flow__tooltip-title">{details.title}</div>
+            <dl className="signal-flow__tooltip-details">
+                {details.rows.map(([label, value], index) => (
+                    <div
+                        key={index}
+                        className={
+                            label === 'Fiber'
+                                ? 'signal-flow__tooltip-row signal-flow__tooltip-row--fiber'
+                                : 'signal-flow__tooltip-row'
+                        }
+                    >
+                        <dt>{label}</dt>
+                        <dd>{value}</dd>
+                    </div>
+                ))}
+            </dl>
+        </div>
+    )
+}
+
+interface ConnectionTooltipProps {
+    hovered: HoveredConnection
+    details: { title: string; rows: [string, string][] }
 }
 
 function connectionIdOf(drawnId: string) {
     return drawnId.split('-').slice(0, -2).join('-')
 }
 
-function detailLinesOf(
+function detailsOf(
     connection: Connection,
     nodes: SimpleNode[],
     heightCm: number,
     units: Units
 ) {
-    const {
-        source,
-        target,
-        side,
-        lengthCm,
-        scalesWithHeight,
-        fibers = [],
-    } = connection
+    const { source, target, side, scalesWithHeight, fibers = [] } = connection
     const labelOf = (id: string) =>
         nodes.find((node) => node.id === id)?.label ?? id
 
-    const title = `${labelOf(source)} → ${labelOf(target)} · ${sideTexts[side]}`
+    const title = `${labelOf(source)} → ${labelOf(target)}`
+    const rows: [string, string][] = [['Side', sideTexts[side]]]
+    const personLengthCm = personLengthCmOf(connection, heightCm)
 
-    if (lengthCm === undefined) {
-        return [title]
+    if (personLengthCm === undefined) {
+        return { title, rows }
     }
 
-    const personLengthCm = personLengthCmOf(connection, heightCm)!
+    rows.push([
+        'Length',
+        scalesWithHeight
+            ? `≈ ${lengthText(personLengthCm, units)}, scaled to ${heightText(heightCm, units)} tall`
+            : `≈ ${lengthText(personLengthCm, units)}, same at any height`,
+    ])
 
-    const lengthLine = scalesWithHeight
-        ? `≈ ${lengthText(personLengthCm, units)} for someone ${heightText(heightCm, units)} tall`
-        : `≈ ${lengthText(personLengthCm, units)}, whatever the height`
+    for (const fiber of fibers) {
+        rows.push(
+            ['Fiber', `${fiber.name}, ${myelinationOf(fiber).toLowerCase()}`],
+            ['Speed', speedDetailOf(fiber, units)],
+            ['Time', `${msToTravel(personLengthCm, averageMpsOf(fiber))} ms`]
+        )
+    }
 
-    return [
-        title,
-        lengthLine,
-        ...fibers.map(
-            (fiber) =>
-                `${fiber.name} · ${myelinationOf(fiber).toLowerCase()} · ${speedText(averageMpsOf(fiber), units)} · ${msToTravel(personLengthCm, averageMpsOf(fiber))} ms`
-        ),
-    ]
+    return { title, rows }
+}
+
+function speedDetailOf(fiber: Fiber, units: Units) {
+    const { minMps, maxMps } = fiber
+    const average = speedText(averageMpsOf(fiber), units)
+
+    if (minMps === maxMps) {
+        return average
+    }
+
+    return `${average} (average of ${speedValueOf(minMps, units)}–${speedValueOf(maxMps, units)} ${speedUnits[units]})`
 }
 
 function lengthText(cm: number, units: Units) {
@@ -607,14 +657,20 @@ function myelinationOf({ isMyelinated }: Fiber) {
 }
 
 function speedText(mps: number, units: Units) {
+    return `${speedValueOf(mps, units)} ${speedUnits[units]}`
+}
+
+function speedValueOf(mps: number, units: Units) {
     if (units === 'metric') {
-        return `${Number(mps.toFixed(2))} m/s`
+        return Number(mps.toFixed(2))
     }
 
     const fps = mps * feetPerMeter
 
-    return `${fps < 10 ? Number(fps.toFixed(1)) : Math.round(fps)} ft/s`
+    return fps < 10 ? Number(fps.toFixed(1)) : Math.round(fps)
 }
+
+const speedUnits: Record<Units, string> = { metric: 'm/s', imperial: 'ft/s' }
 
 function msToTravel(lengthCm: number, speedMps: number) {
     const msPerSecond = 1000

@@ -116,7 +116,11 @@ const flowTemplates: Record<TemplateId, { name: string; flow: Flow }> = {
                 structure('ctCheek', 'C-tactile afferent, cheek', 'CT (cheek)'),
                 structure('sp5c', 'Spinal trigeminal caudalis', 'Sp5C'),
                 structure('vmpo', 'Ventromedial posterior thalamus', 'VMpo'),
-                structure('postIC', 'Posterior insular cortex', 'post-IC'),
+                structure(
+                    'idfp',
+                    'Dorsal fundus of the posterior insula',
+                    'Idfp'
+                ),
             ],
             edges: [
                 connection('ctCheek', 'sp5c', 'ipsilateral', {
@@ -149,7 +153,7 @@ const flowTemplates: Record<TemplateId, { name: string; flow: Flow }> = {
                     scalesWithHeight: true,
                     fibers: [laminaIProjection('Spinothalamic')],
                 }),
-                connection('vmpo', 'postIC', 'ipsilateral', {
+                connection('vmpo', 'idfp', 'ipsilateral', {
                     lengthCm: 3,
                     scalesWithHeight: false,
                     fibers: [thalamocortical()],

@@ -213,10 +213,15 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
         assert.isEqualDeep(
             this.tooltipLines,
             [
-                'Relay → Cortex · crosses midline',
-                '≈ 60 cm for someone 210 cm tall',
-                'Fast fiber · myelinated · 30 m/s · 20 ms',
-                'Slow fiber · unmyelinated · 1 m/s · 600 ms',
+                'Relay → Cortex',
+                'Side: crosses midline',
+                'Length: ≈ 60 cm, scaled to 210 cm tall',
+                'Fiber: Fast fiber, myelinated',
+                'Speed: 30 m/s (average of 10–50 m/s)',
+                'Time: 20 ms',
+                'Fiber: Slow fiber, unmyelinated',
+                'Speed: 1 m/s',
+                'Time: 600 ms',
             ],
             'Did not show the details of a hovered connection!'
         )
@@ -231,8 +236,8 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
         this.hoverConnection('up-left-right')
 
         assert.isEqual(
-            this.tooltipLines[1],
-            '≈ 50 cm, whatever the height',
+            this.tooltipLines[2],
+            'Length: ≈ 50 cm, same at any height',
             'Did not keep a length that does not scale with height!'
         )
     }
@@ -245,7 +250,7 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
 
         assert.isEqualDeep(
             this.tooltipLines,
-            ['Receptor → Relay · same side'],
+            ['Receptor → Relay', 'Side: same side'],
             'Did not name a hovered connection without details!'
         )
     }
@@ -268,10 +273,10 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
         )
     }
 
-    private static hoverConnection(drawnId: string) {
+    private static hoverConnection(drawnId: string, clientX = 0) {
         act(() => {
             lastFakeLateralFlowGraphProps?.onEdgeMouseEnter?.(
-                { clientX: 0, clientY: 0 } as React.MouseEvent,
+                { clientX, clientY: 0 } as React.MouseEvent,
                 { id: drawnId } as Edge
             )
         })
@@ -283,10 +288,68 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
         )
     }
 
-    private static get tooltipLines() {
-        return [...screen.getByRole('tooltip').children].map(
-            (line) => line.textContent
+    @test()
+    protected static async keepsTheTooltipTitleOnOneLine() {
+        render(<SignalFlowGraph flow={this.detailedFlow} />)
+
+        this.hoverConnection('up-left-right')
+
+        assert.isEqual(
+            screen
+                .getByRole('tooltip')
+                .querySelector('.signal-flow__tooltip-title')?.textContent,
+            'Relay → Cortex',
+            'Did not keep the tooltip title on one line!'
         )
+    }
+
+    @test()
+    protected static async opensTheTooltipLeftwardOnTheRightHalf() {
+        render(<SignalFlowGraph flow={this.detailedFlow} />)
+        this.giveTheCardAWidthOf(1000)
+
+        this.hoverConnection('up-left-right', 800)
+
+        assert.isTrue(
+            screen
+                .getByRole('tooltip')
+                .classList.contains('signal-flow__tooltip--leftward'),
+            'Did not open the tooltip leftward on the right half!'
+        )
+    }
+
+    @test()
+    protected static async opensTheTooltipRightwardOnTheLeftHalf() {
+        render(<SignalFlowGraph flow={this.detailedFlow} />)
+        this.giveTheCardAWidthOf(1000)
+
+        this.hoverConnection('up-left-right', 200)
+
+        assert.isFalse(
+            screen
+                .getByRole('tooltip')
+                .classList.contains('signal-flow__tooltip--leftward'),
+            'Did not open the tooltip rightward on the left half!'
+        )
+    }
+
+    private static giveTheCardAWidthOf(width: number) {
+        const card = document.querySelector('.signal-flow')!
+        card.getBoundingClientRect = () =>
+            ({ left: 0, top: 0, width, height: 600 }) as DOMRect
+    }
+
+    private static get tooltipLines() {
+        const tooltip = screen.getByRole('tooltip')
+        const title = tooltip.querySelector('.signal-flow__tooltip-title')
+
+        return [
+            title?.textContent,
+            ...[...tooltip.querySelectorAll('dl > div')].map(
+                (row) =>
+                    `${row.querySelector('dt')?.textContent}: ${row.querySelector('dd')?.textContent}`
+            ),
+        ]
     }
 
     private static get detailedFlow(): Flow {
@@ -412,10 +475,15 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
         assert.isEqualDeep(
             this.tooltipLines,
             [
-                'Relay → Cortex · crosses midline',
-                '≈ 24 in for someone 6\'11" tall',
-                'Fast fiber · myelinated · 98 ft/s · 20 ms',
-                'Slow fiber · unmyelinated · 3.3 ft/s · 600 ms',
+                'Relay → Cortex',
+                'Side: crosses midline',
+                'Length: ≈ 24 in, scaled to 6\'11" tall',
+                'Fiber: Fast fiber, myelinated',
+                'Speed: 98 ft/s (average of 33–164 ft/s)',
+                'Time: 20 ms',
+                'Fiber: Slow fiber, unmyelinated',
+                'Speed: 3.3 ft/s',
+                'Time: 600 ms',
             ],
             'Did not show the details of a hovered connection in imperial!'
         )
@@ -430,8 +498,8 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
         this.hoverConnection('up-left-right')
 
         assert.isEqual(
-            this.tooltipLines[1],
-            '≈ 20 in, whatever the height',
+            this.tooltipLines[2],
+            'Length: ≈ 20 in, same at any height',
             'Did not keep an unscaled length in imperial!'
         )
     }
@@ -514,6 +582,34 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
             this.estimateRows[1],
             ['R → Re', 'Slow unmyelinated', '4.9 ft/s', '8 in', '133 ms'],
             'Did not tabulate in imperial units!'
+        )
+    }
+
+    @test()
+    protected static async listsALoopingChainWithoutATotal() {
+        const flow = this.chainFlow
+        flow.edges.push({
+            id: 'back',
+            source: 'cortex',
+            target: 'relay',
+            side: 'contralateral',
+            lengthCm: 50,
+            scalesWithHeight: false,
+            fibers: [
+                { name: 'Fast', isMyelinated: true, minMps: 10, maxMps: 50 },
+            ],
+        })
+        render(<SignalFlowGraph flow={flow} />)
+
+        assert.isEqualDeep(
+            this.estimateRows.map(([first]) => first),
+            [
+                'Receptor[5]',
+                'R → Re',
+                'Re → Cx crosses midline',
+                'Cx → Re crosses midline',
+            ],
+            'Did not list a looping chain without a total!'
         )
     }
 
