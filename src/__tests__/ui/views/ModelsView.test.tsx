@@ -45,6 +45,19 @@ export default class ModelsViewTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async offersFlowTemplatesRightBelowTheDescription() {
+        this.render()
+
+        const description = screen.getByText(/How a signal is thought/)
+        const menu = screen.getByRole('combobox', { name: 'Flow template' })
+
+        assert.isTrue(
+            description.nextElementSibling?.contains(menu),
+            'Did not offer flow templates right below the description!'
+        )
+    }
+
+    @test()
     protected static async asksTheOrchestratorForFlowTemplates() {
         this.render()
 

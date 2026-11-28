@@ -59,21 +59,6 @@ const ModelsView: React.FC<ModelsViewProps> = ({ model, onModelChange }) => {
                     settings, turn off a side to hide every signal that starts
                     there, such as a touch on that side of the body.
                 </p>
-                {flow.nodes.length === 0 ? (
-                    <p className="models__empty">No structures yet.</p>
-                ) : (
-                    <SignalFlowGraph
-                        flow={flow}
-                        heightCm={heightCm}
-                        units={units}
-                        onUnitsChange={(next) =>
-                            onModelChange({ ...model, units: next })
-                        }
-                        onHeightChange={(next) =>
-                            onModelChange({ ...model, heightCm: next })
-                        }
-                    />
-                )}
                 <div className="models__actions">
                     <select
                         className="models__template"
@@ -109,6 +94,21 @@ const ModelsView: React.FC<ModelsViewProps> = ({ model, onModelChange }) => {
                         </span>
                     )}
                 </div>
+                {flow.nodes.length === 0 ? (
+                    <p className="models__empty">No structures yet.</p>
+                ) : (
+                    <SignalFlowGraph
+                        flow={flow}
+                        heightCm={heightCm}
+                        units={units}
+                        onUnitsChange={(next) =>
+                            onModelChange({ ...model, units: next })
+                        }
+                        onHeightChange={(next) =>
+                            onModelChange({ ...model, heightCm: next })
+                        }
+                    />
+                )}
             </section>
         </div>
     )
