@@ -3424,3 +3424,13 @@ input.event-markers__name,
 .conduction__bubble a {
   color: rgb(110, 175, 255);
 }
+
+.conduction__side {
+  padding: 8px 12px 2px 36px;
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-align: left;
+  text-transform: uppercase;
+}

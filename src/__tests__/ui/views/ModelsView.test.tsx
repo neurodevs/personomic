@@ -133,6 +133,58 @@ export default class ModelsViewTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async readsLengthsThatDifferBySide() {
+        const flow = this.flow
+        const sided = {
+            ...flow,
+            edges: [{ ...flow.edges[0], lengthCm: { left: 36, right: 24 } }],
+        }
+        this.render()
+        this.receiveTemplates([
+            {
+                fileName: 'sided.json',
+                template: { schemaVersion: 1, name: 'Sided', flow: sided },
+            },
+        ])
+
+        this.choose('Flow template', 'sided.json')
+
+        assert.isEqualDeep(
+            this.latestModel.flow,
+            sided,
+            'Did not read lengths that differ by side!'
+        )
+    }
+
+    @test()
+    protected static async skipsSideLengthsItCannotRead() {
+        const flow = this.flow
+        const { lengthCm: _, ...withoutLength } = flow.edges[0]
+        this.render()
+        this.receiveTemplates([
+            {
+                fileName: 'odd.json',
+                template: {
+                    schemaVersion: 1,
+                    name: 'Odd',
+                    flow: {
+                        ...flow,
+                        edges: [{ ...flow.edges[0], lengthCm: { left: 36 } }],
+                    },
+                },
+            },
+        ])
+
+        this.choose('Flow template', 'odd.json')
+
+        assert.isEqualDeep(
+            this.latestModel.flow.edges,
+            [withoutLength],
+            'Did not skip side lengths it could not read!'
+        )
+    }
+
+    @test()
     protected static async skipsEvidenceItCannotRead() {
         const flow = this.flow
         const [connection] = flow.edges

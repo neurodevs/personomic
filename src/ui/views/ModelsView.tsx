@@ -189,7 +189,7 @@ function connectionsFrom(contents: Record<string, unknown>): Connection[] {
             source: source as string,
             target: target as string,
             side,
-            ...(typeof lengthCm === 'number' ? { lengthCm } : {}),
+            ...(isLength(lengthCm) ? { lengthCm } : {}),
             ...(Array.isArray(lengthEvidence)
                 ? { lengthEvidence: evidenceFrom(lengthEvidence) }
                 : {}),
@@ -249,12 +249,23 @@ function evidenceFrom(contents: unknown[]): Evidence[] {
     })
 }
 
+function isLength(value: unknown): value is Connection['lengthCm'] {
+    return (
+        typeof value === 'number' ||
+        (isPlainObject(value) &&
+            typeof value.left === 'number' &&
+            typeof value.right === 'number')
+    )
+}
+
 function isBasis(value: unknown): value is Evidence['basis'] {
     return value === 'measured' || value === 'derived' || value === 'estimated'
 }
 
 function isVerified(value: unknown): value is Evidence['verified'] {
-    return value === 'full text' || value === 'abstract' || value === 'secondary'
+    return (
+        value === 'full text' || value === 'abstract' || value === 'secondary'
+    )
 }
 
 function isSide(value: unknown): value is Connection['side'] {

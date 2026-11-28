@@ -1040,6 +1040,84 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
         fireEvent.click(screen.getByRole('button', { name: 'Expand all' }))
     }
 
+    @test()
+    protected static async branchesARouteIntoSidesOnceItsLengthsDiffer() {
+        this.renderExpanded(<SignalFlowGraph flow={this.sidedFlow} />)
+
+        assert.isEqualDeep(
+            this.estimateRows.map((row) =>
+                row.length > 4 ? [row[0], ...row.slice(3)] : row
+            ),
+            [
+                ['Receptor[6]'],
+                ['R → Re', '20 cm', '133 ms', '133 ms'],
+                ['Left side[6]'],
+                ['Re → Cx crosses midline', '60 cm', '20 ms', '153 ms'],
+                ['Total[3]', '80 cm', '153 ms', ''],
+                ['Right side[6]'],
+                ['Re → Cx crosses midline', '30 cm', '10 ms', '143 ms'],
+                ['Total[3]', '50 cm', '143 ms', ''],
+            ],
+            'Did not branch a route into sides once its lengths differ!'
+        )
+    }
+
+    @test()
+    protected static async keepsOneHeadingForARouteThatBranchesIntoSides() {
+        const flow = this.sidedFlow
+        flow.edges.push({ ...flow.edges[0], id: 'other', target: 'cortex' })
+        this.renderExpanded(<SignalFlowGraph flow={flow} />)
+
+        assert.isEqualDeep(
+            this.estimateRows
+                .map(([first]) => first)
+                .filter((first) => first?.startsWith('to ')),
+            ['to Cortex via Re[6]', 'to Cortex[6]'],
+            'Did not keep one heading for a route that branches into sides!'
+        )
+    }
+
+    @test()
+    protected static async showsTheLengthForTheSideOfASplitRoute() {
+        this.renderExpanded(<SignalFlowGraph flow={this.sidedFlow} />)
+
+        this.openInfo('About the Re → Cx length, right side')
+
+        assert.isEqualDeep(
+            this.infoLines,
+            [
+                'Length of Re → Cx, right side',
+                'Estimate: ≈ 30 cm, same at any height',
+                'Source: none recorded in the model',
+            ],
+            'Did not show the length for the side of a split route!'
+        )
+    }
+
+    @test()
+    protected static async showsTheLengthForTheHoveredSide() {
+        render(<SignalFlowGraph flow={this.sidedFlow} />)
+
+        this.hoverConnection('up-right-left')
+
+        assert.isEqualDeep(
+            this.tooltipLines.slice(2),
+            [
+                'Length: ≈ 60 cm on the left side, same at any height',
+                'Fiber: Fast, myelinated',
+                'Speed: 30 m/s (average of 10–50 m/s)',
+                'Time: 20 ms',
+            ],
+            'Did not show the length for the hovered side!'
+        )
+    }
+
+    private static get sidedFlow(): Flow {
+        const flow = this.chainFlow
+        flow.edges[1] = { ...flow.edges[1], lengthCm: { left: 60, right: 30 } }
+        return flow
+    }
+
     private static get branchingFlow(): Flow {
         const [toRelay, toCortex] = this.chainFlow.edges
 

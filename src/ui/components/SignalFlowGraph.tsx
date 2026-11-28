@@ -61,6 +61,7 @@ const SignalFlowGraph: React.FC<SignalFlowGraphProps> = ({
 
         setHovered({
             connectionId: connectionIdOf(edge.id),
+            targetSide: targetSideOf(edge.id),
             x,
             y: event.clientY - (card?.top ?? 0),
             opensLeftward: !!card?.width && x > card.width / 2,
@@ -162,7 +163,10 @@ const SignalFlowGraph: React.FC<SignalFlowGraphProps> = ({
                     <ConnectionTooltip
                         hovered={hovered}
                         details={detailsOf(
-                            hoveredConnection,
+                            {
+                                connection: hoveredConnection,
+                                targetSide: hovered.targetSide,
+                            },
                             nodes,
                             heightCm,
                             units
@@ -272,13 +276,19 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
         ].filter((level) => level.length > 0)
     )
 
+    const sideSuffixOf = (connection: Connection, side?: Side) =>
+        side && hasSideLengths(connection) ? `, ${sideOf(side)}` : ''
+
     const lengthInfoOf = (
         connection: Connection,
         heightCm: number,
-        units: Units
+        units: Units,
+        side?: Side
     ): InfoDetails => ({
-        title: `Length of ${connectionNameOf(connection)}`,
-        rows: [['Estimate', lengthEstimateOf(connection, heightCm, units)]],
+        title: `Length of ${connectionNameOf(connection)}${sideSuffixOf(connection, side)}`,
+        rows: [
+            ['Estimate', lengthEstimateOf(connection, heightCm, units, side)],
+        ],
         evidence: connection.lengthEvidence ?? [],
     })
 
@@ -302,6 +312,114 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
             ],
         }
     }
+
+    const rowView = (
+        {
+            connection,
+            side,
+            fiber,
+            fiberIndex,
+            fiberCount,
+            lengthCm,
+            timeMs,
+            arrivalMs,
+        }: RouteRow,
+        key: string
+    ) => (
+        <tr key={`${key}-${connection.id}-${side ?? 'both'}-${fiberIndex}`}>
+            {fiberIndex === 0 && (
+                <td rowSpan={fiberCount} className="conduction__connection">
+                    {connectionNameOf(connection)}
+                    {connection.side !== 'ipsilateral' && (
+                        <>
+                            {' '}
+                            <span className="conduction__tag">
+                                {sideTexts[connection.side]}
+                            </span>
+                        </>
+                    )}
+                </td>
+            )}
+            <td className="conduction__fiber">
+                {fiber ? (
+                    <>
+                        {fiber.name}{' '}
+                        <span
+                            className={`conduction__tag conduction__tag--${fiber.isMyelinated ? 'myelinated' : 'unmyelinated'}`}
+                        >
+                            {myelinationOf(fiber).toLowerCase()}
+                        </span>
+                    </>
+                ) : (
+                    notShown
+                )}
+            </td>
+            <td className="conduction__number">
+                {fiber ? (
+                    <>
+                        {speedText(averageMpsOf(fiber), units)}
+                        <InfoBubble
+                            label={`About the ${connectionNameOf(connection)} ${fiber.name} speed`}
+                            details={speedInfoOf(fiber, units)}
+                        />
+                    </>
+                ) : (
+                    notShown
+                )}
+            </td>
+            {fiberIndex === 0 && (
+                <td rowSpan={fiberCount} className="conduction__number">
+                    {lengthCm === undefined ? (
+                        notShown
+                    ) : (
+                        <>
+                            {lengthText(lengthCm, units)}
+                            <InfoBubble
+                                label={`About the ${connectionNameOf(connection)} length${sideSuffixOf(connection, side)}`}
+                                details={lengthInfoOf(
+                                    connection,
+                                    heightCm,
+                                    units,
+                                    side
+                                )}
+                            />
+                        </>
+                    )}
+                </td>
+            )}
+            <td className="conduction__number">
+                {timeText(timeMs)}
+                {fiber && lengthCm !== undefined && (
+                    <InfoBubble
+                        label={`About the ${connectionNameOf(connection)} ${fiber.name} time`}
+                        details={timeInfoOf(connection, fiber, lengthCm, units)}
+                    />
+                )}
+            </td>
+            <td className="conduction__number conduction__arrival">
+                {timeText(arrivalMs)}
+            </td>
+        </tr>
+    )
+
+    const totalView = (route: Route, rows: RouteRow[], key: string) =>
+        canTotal(route, rows) && (
+            <tr key={`${key}-total`} className="conduction__total">
+                <th colSpan={3} scope="row">
+                    Total
+                </th>
+                <td className="conduction__number">
+                    {lengthText(
+                        sumOf(rows.map(({ lengthCm }) => lengthCm)),
+                        units
+                    )}
+                </td>
+                <td className="conduction__number">
+                    {timeText(sumOf(rows.map(({ timeMs }) => timeMs)))}
+                </td>
+                <td />
+            </tr>
+        )
 
     return (
         <div className="conduction">
@@ -350,17 +468,21 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
                             </tr>
                             {startToggle.isOpen &&
                                 routes.flatMap((route, routeIndex) => {
-                                    const rows = routeRowsOf(route, heightCm)
+                                    const { shared, branches } = routePartsOf(
+                                        route,
+                                        heightCm
+                                    )
                                     const hasHeading = routes.length > 1
                                     const routeToggle = toggleOf(
                                         routeKeyOf(input, routeIndex)
                                     )
                                     const isRouteOpen =
                                         !hasHeading || routeToggle.isOpen
+                                    const key = `${routeIndex}`
 
                                     return [
                                         hasHeading && (
-                                            <tr key={`${routeIndex}-to`}>
+                                            <tr key={`${key}-to`}>
                                                 <th
                                                     colSpan={columnCount}
                                                     scope="colgroup"
@@ -385,164 +507,56 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
                                                 </th>
                                             </tr>
                                         ),
-                                        ...(isRouteOpen ? rows : []).map(
-                                            ({
-                                                connection,
-                                                fiber,
-                                                fiberIndex,
-                                                fiberCount,
-                                                lengthCm,
-                                                timeMs,
-                                                arrivalMs,
-                                            }) => (
-                                                <tr
-                                                    key={`${routeIndex}-${connection.id}-${fiberIndex}`}
-                                                >
-                                                    {fiberIndex === 0 && (
-                                                        <td
-                                                            rowSpan={fiberCount}
-                                                            className="conduction__connection"
-                                                        >
-                                                            {connectionNameOf(
-                                                                connection
-                                                            )}
-                                                            {connection.side !==
-                                                                'ipsilateral' && (
-                                                                <>
-                                                                    {' '}
-                                                                    <span className="conduction__tag">
-                                                                        {
-                                                                            sideTexts[
-                                                                                connection
-                                                                                    .side
-                                                                            ]
-                                                                        }
-                                                                    </span>
-                                                                </>
-                                                            )}
-                                                        </td>
-                                                    )}
-                                                    <td className="conduction__fiber">
-                                                        {fiber ? (
-                                                            <>
-                                                                {fiber.name}{' '}
-                                                                <span
-                                                                    className={`conduction__tag conduction__tag--${fiber.isMyelinated ? 'myelinated' : 'unmyelinated'}`}
+                                        ...(isRouteOpen
+                                            ? [
+                                                  ...shared.map((row) =>
+                                                      rowView(row, key)
+                                                  ),
+                                                  ...(branches
+                                                      ? branches.flatMap(
+                                                            ({
+                                                                side,
+                                                                rows,
+                                                            }) => [
+                                                                <tr
+                                                                    key={`${key}-${side}`}
                                                                 >
-                                                                    {myelinationOf(
-                                                                        fiber
-                                                                    ).toLowerCase()}
-                                                                </span>
-                                                            </>
-                                                        ) : (
-                                                            notShown
-                                                        )}
-                                                    </td>
-                                                    <td className="conduction__number">
-                                                        {fiber ? (
-                                                            <>
-                                                                {speedText(
-                                                                    averageMpsOf(
-                                                                        fiber
-                                                                    ),
-                                                                    units
-                                                                )}
-                                                                <InfoBubble
-                                                                    label={`About the ${connectionNameOf(connection)} ${fiber.name} speed`}
-                                                                    details={speedInfoOf(
-                                                                        fiber,
-                                                                        units
-                                                                    )}
-                                                                />
-                                                            </>
-                                                        ) : (
-                                                            notShown
-                                                        )}
-                                                    </td>
-                                                    {fiberIndex === 0 && (
-                                                        <td
-                                                            rowSpan={fiberCount}
-                                                            className="conduction__number"
-                                                        >
-                                                            {lengthCm ===
-                                                            undefined ? (
-                                                                notShown
-                                                            ) : (
-                                                                <>
-                                                                    {lengthText(
-                                                                        lengthCm,
-                                                                        units
-                                                                    )}
-                                                                    <InfoBubble
-                                                                        label={`About the ${connectionNameOf(connection)} length`}
-                                                                        details={lengthInfoOf(
-                                                                            connection,
-                                                                            heightCm,
-                                                                            units
-                                                                        )}
-                                                                    />
-                                                                </>
-                                                            )}
-                                                        </td>
-                                                    )}
-                                                    <td className="conduction__number">
-                                                        {timeText(timeMs)}
-                                                        {fiber &&
-                                                            lengthCm !==
-                                                                undefined && (
-                                                                <InfoBubble
-                                                                    label={`About the ${connectionNameOf(connection)} ${fiber.name} time`}
-                                                                    details={timeInfoOf(
-                                                                        connection,
-                                                                        fiber,
-                                                                        lengthCm,
-                                                                        units
-                                                                    )}
-                                                                />
-                                                            )}
-                                                    </td>
-                                                    <td className="conduction__number conduction__arrival">
-                                                        {timeText(arrivalMs)}
-                                                    </td>
-                                                </tr>
-                                            )
-                                        ),
-                                        isRouteOpen &&
-                                            canTotal(route, rows) && (
-                                                <tr
-                                                    key={`${routeIndex}-total`}
-                                                    className="conduction__total"
-                                                >
-                                                    <th colSpan={3} scope="row">
-                                                        Total
-                                                    </th>
-                                                    <td className="conduction__number">
-                                                        {lengthText(
-                                                            sumOf(
-                                                                rows.map(
-                                                                    ({
-                                                                        lengthCm,
-                                                                    }) =>
-                                                                        lengthCm
-                                                                )
+                                                                    <th
+                                                                        colSpan={
+                                                                            columnCount
+                                                                        }
+                                                                        scope="colgroup"
+                                                                        className="conduction__side"
+                                                                    >
+                                                                        {`${sideNames[side]} side`}
+                                                                    </th>
+                                                                </tr>,
+                                                                ...rows.map(
+                                                                    (row) =>
+                                                                        rowView(
+                                                                            row,
+                                                                            key
+                                                                        )
+                                                                ),
+                                                                totalView(
+                                                                    route,
+                                                                    [
+                                                                        ...shared,
+                                                                        ...rows,
+                                                                    ],
+                                                                    `${key}-${side}`
+                                                                ),
+                                                            ]
+                                                        )
+                                                      : [
+                                                            totalView(
+                                                                route,
+                                                                shared,
+                                                                key
                                                             ),
-                                                            units
-                                                        )}
-                                                    </td>
-                                                    <td className="conduction__number">
-                                                        {timeText(
-                                                            sumOf(
-                                                                rows.map(
-                                                                    ({
-                                                                        timeMs,
-                                                                    }) => timeMs
-                                                                )
-                                                            )
-                                                        )}
-                                                    </td>
-                                                    <td />
-                                                </tr>
-                                            ),
+                                                        ]),
+                                              ]
+                                            : []),
                                     ]
                                 })}
                         </tbody>
@@ -564,12 +578,14 @@ const notShown = '—'
 function lengthEstimateOf(
     connection: Connection,
     heightCm: number,
-    units: Units
+    units: Units,
+    side?: Side
 ) {
-    const personLengthCm = personLengthCmOf(connection, heightCm) ?? 0
+    const personLengthCm = personLengthCmOf(connection, heightCm, side) ?? 0
+    const referenceLengthCm = referenceLengthCmOf(connection, side) ?? 0
 
     return connection.scalesWithHeight
-        ? `≈ ${lengthText(personLengthCm, units)}, scaled to ${heightText(heightCm, units)} tall from ${lengthText(connection.lengthCm ?? 0, units)} at ${heightText(referenceHeightCm, units)}`
+        ? `≈ ${lengthText(personLengthCm, units)}, scaled to ${heightText(heightCm, units)} tall from ${lengthText(referenceLengthCm, units)} at ${heightText(referenceHeightCm, units)}`
         : `≈ ${lengthText(personLengthCm, units)}, same at any height`
 }
 
@@ -774,6 +790,10 @@ function startingRoutesOf(flow: Flow) {
         .filter(({ routes }) => routes.length > 0)
 }
 
+function hasSideLengths({ lengthCm }: Connection) {
+    return typeof lengthCm === 'object'
+}
+
 function routesFrom(
     flow: Flow,
     structure: string,
@@ -817,17 +837,49 @@ function routeHeadingOf(
         : `to ${labelOf(route.terminal)}`
 }
 
-function routeRowsOf(route: Route, heightCm: number) {
-    let arrivedMs: number | undefined = 0
+function sideOf(side: Side) {
+    return `${side} side`
+}
 
-    return route.connections.flatMap((connection) => {
-        const lengthCm = personLengthCmOf(connection, heightCm)
+function routePartsOf(route: Route, heightCm: number) {
+    const branchAt = route.connections.findIndex(hasSideLengths)
+
+    if (branchAt === -1) {
+        return { shared: rowsAlong(route.connections, heightCm).rows }
+    }
+
+    const shared = rowsAlong(route.connections.slice(0, branchAt), heightCm)
+
+    return {
+        shared: shared.rows,
+        branches: sides.map((side) => ({
+            side,
+            rows: rowsAlong(
+                route.connections.slice(branchAt),
+                heightCm,
+                side,
+                shared.arrivedMs
+            ).rows,
+        })),
+    }
+}
+
+function rowsAlong(
+    connections: Connection[],
+    heightCm: number,
+    side?: Side,
+    startedMs: number | undefined = 0
+) {
+    let arrivedMs: number | undefined = startedMs
+
+    const rows = connections.flatMap((connection) => {
+        const lengthCm = personLengthCmOf(connection, heightCm, side)
         const fibers: (Fiber | undefined)[] = connection.fibers?.length
             ? connection.fibers
             : [undefined]
-        const startedMs = arrivedMs
+        const connectionStartedMs = arrivedMs
 
-        const rows = fibers.map((fiber, fiberIndex) => {
+        const connectionRows: RouteRow[] = fibers.map((fiber, fiberIndex) => {
             const timeMs =
                 fiber && lengthCm !== undefined
                     ? msToTravel(lengthCm, averageMpsOf(fiber))
@@ -835,25 +887,42 @@ function routeRowsOf(route: Route, heightCm: number) {
 
             return {
                 connection,
+                side,
                 fiber,
                 fiberIndex,
                 fiberCount: fibers.length,
                 lengthCm,
                 timeMs,
                 arrivalMs:
-                    startedMs !== undefined && timeMs !== undefined
-                        ? startedMs + timeMs
+                    connectionStartedMs !== undefined && timeMs !== undefined
+                        ? connectionStartedMs + timeMs
                         : undefined,
             }
         })
 
-        arrivedMs = rows.length === 1 ? rows[0].arrivalMs : undefined
+        arrivedMs =
+            connectionRows.length === 1
+                ? connectionRows[0].arrivalMs
+                : undefined
 
-        return rows
+        return connectionRows
     })
+
+    return { rows, arrivedMs }
 }
 
-function canTotal(route: Route, rows: ReturnType<typeof routeRowsOf>) {
+interface RouteRow {
+    connection: Connection
+    side?: Side
+    fiber?: Fiber
+    fiberIndex: number
+    fiberCount: number
+    lengthCm?: number
+    timeMs?: number
+    arrivalMs?: number
+}
+
+function canTotal(route: Route, rows: RouteRow[]) {
     return (
         !route.loopsBack &&
         rows.length === route.connections.length &&
@@ -864,8 +933,13 @@ function canTotal(route: Route, rows: ReturnType<typeof routeRowsOf>) {
     )
 }
 
-function personLengthCmOf(connection: Connection, heightCm: number) {
-    const { lengthCm, scalesWithHeight } = connection
+function personLengthCmOf(
+    connection: Connection,
+    heightCm: number,
+    side?: Side
+) {
+    const { scalesWithHeight } = connection
+    const lengthCm = referenceLengthCmOf(connection, side)
 
     if (lengthCm === undefined) {
         return undefined
@@ -874,6 +948,14 @@ function personLengthCmOf(connection: Connection, heightCm: number) {
     return scalesWithHeight
         ? (lengthCm * heightCm) / referenceHeightCm
         : lengthCm
+}
+
+function referenceLengthCmOf({ lengthCm }: Connection, side?: Side) {
+    if (typeof lengthCm === 'object') {
+        return side ? lengthCm[side] : undefined
+    }
+
+    return lengthCm
 }
 
 function timeText(ms?: number) {
@@ -890,7 +972,7 @@ export interface Flow {
 }
 
 export interface Connection extends LateralizedEdge {
-    lengthCm?: number
+    lengthCm?: number | Record<Side, number>
     lengthEvidence?: Evidence[]
     scalesWithHeight?: boolean
     fibers?: Fiber[]
@@ -951,6 +1033,7 @@ export function hasLengths(flow: Flow) {
 
 interface HoveredConnection {
     connectionId: string
+    targetSide: Side
     x: number
     y: number
     opensLeftward: boolean
@@ -1005,8 +1088,12 @@ function connectionIdOf(drawnId: string) {
     return drawnId.split('-').slice(0, -2).join('-')
 }
 
+function targetSideOf(drawnId: string): Side {
+    return drawnId.endsWith('-left') ? 'left' : 'right'
+}
+
 function detailsOf(
-    connection: Connection,
+    { connection, targetSide }: { connection: Connection; targetSide: Side },
     nodes: SimpleNode[],
     heightCm: number,
     units: Units
@@ -1017,17 +1104,21 @@ function detailsOf(
 
     const title = `${labelOf(source)} → ${labelOf(target)}`
     const rows: [string, string][] = [['Side', sideTexts[side]]]
-    const personLengthCm = personLengthCmOf(connection, heightCm)
+    const personLengthCm = personLengthCmOf(connection, heightCm, targetSide)
 
     if (personLengthCm === undefined) {
         return { title, rows }
     }
 
+    const length = hasSideLengths(connection)
+        ? `≈ ${lengthText(personLengthCm, units)} on the ${sideOf(targetSide)}`
+        : `≈ ${lengthText(personLengthCm, units)}`
+
     rows.push([
         'Length',
         scalesWithHeight
-            ? `≈ ${lengthText(personLengthCm, units)}, scaled to ${heightText(heightCm, units)} tall`
-            : `≈ ${lengthText(personLengthCm, units)}, same at any height`,
+            ? `${length}, scaled to ${heightText(heightCm, units)} tall`
+            : `${length}, same at any height`,
     ])
 
     for (const fiber of fibers) {
