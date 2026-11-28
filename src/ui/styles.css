@@ -2992,25 +2992,6 @@ input.event-markers__name,
   gap: 8px;
 }
 
-.models__height {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--text-secondary);
-  font-size: 13px;
-}
-
-.models__height input {
-  width: 56px;
-  padding: 6px 8px;
-  border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  background: var(--surface-raised);
-  color: var(--text-primary);
-  font: inherit;
-  font-size: 13px;
-}
-
 .models__hint {
   color: var(--text-muted);
   font-size: 12px;
@@ -3094,6 +3075,23 @@ input.event-markers__name,
   color: var(--text-muted);
 }
 
+.signal-flow__height {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+}
+
+.signal-flow__height input {
+  width: 56px;
+  padding: 4px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-primary);
+  font: inherit;
+}
+
 .signal-flow__choice {
   display: flex;
   align-items: center;
@@ -3166,4 +3164,131 @@ input.event-markers__name,
   .signal-flow {
     height: 480px;
   }
+}
+
+.conduction {
+  overflow-x: auto;
+  border: 1px solid var(--border-strong);
+  border-radius: 20px;
+}
+
+.conduction__table {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.conduction__caption {
+  padding: 16px 20px 12px;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.conduction__note {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.conduction__table thead th {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-strong);
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.conduction__table thead th:first-child {
+  padding-left: 20px;
+}
+
+.conduction__table thead th.conduction__number {
+  font-family: var(--font-sans);
+  text-align: right;
+}
+
+.conduction__table td {
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.conduction__table th:last-child,
+.conduction__table td:last-child {
+  padding-right: 20px;
+}
+
+.conduction__table td:first-child,
+.conduction__start,
+.conduction__total th {
+  padding-left: 20px;
+}
+
+.conduction__start {
+  padding-top: 16px;
+  padding-bottom: 6px;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.conduction__group + .conduction__group .conduction__start {
+  border-top: 1px solid var(--border-strong);
+}
+
+.conduction__connection {
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.conduction__tag {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(30, 144, 255, 0.12);
+  color: rgb(110, 175, 255);
+  font-size: 10px;
+}
+
+.conduction__number {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.conduction__fiber {
+  white-space: nowrap;
+}
+
+.conduction__tag--myelinated {
+  background: rgba(54, 162, 140, 0.14);
+  color: rgb(96, 196, 172);
+}
+
+.conduction__tag--unmyelinated {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-secondary);
+}
+
+.conduction__total th,
+.conduction__total td {
+  padding-top: 8px;
+  padding-bottom: 14px;
+  border-top: 1px dashed var(--border-strong);
+  color: var(--text-primary);
+  font-weight: 600;
+  text-align: left;
+}
+
+.conduction__total td {
+  text-align: right;
 }

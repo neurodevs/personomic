@@ -215,8 +215,8 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
             [
                 'Relay → Cortex · crosses midline',
                 '≈ 60 cm for someone 210 cm tall',
-                'Fast fiber · 10–50 m/s · 12–60 ms',
-                'Slow fiber · 1 m/s · 600 ms',
+                'Fast fiber · myelinated · 30 m/s · 20 ms',
+                'Slow fiber · unmyelinated · 1 m/s · 600 ms',
             ],
             'Did not show the details of a hovered connection!'
         )
@@ -301,8 +301,18 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
                     lengthCm: 50,
                     scalesWithHeight: true,
                     fibers: [
-                        { name: 'Fast fiber', minMps: 10, maxMps: 50 },
-                        { name: 'Slow fiber', minMps: 1, maxMps: 1 },
+                        {
+                            name: 'Fast fiber',
+                            isMyelinated: true,
+                            minMps: 10,
+                            maxMps: 50,
+                        },
+                        {
+                            name: 'Slow fiber',
+                            isMyelinated: false,
+                            minMps: 1,
+                            maxMps: 1,
+                        },
                     ],
                 },
             ],
@@ -404,8 +414,8 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
             [
                 'Relay → Cortex · crosses midline',
                 '≈ 24 in for someone 6\'11" tall',
-                'Fast fiber · 33–164 ft/s · 12–60 ms',
-                'Slow fiber · 3.3 ft/s · 600 ms',
+                'Fast fiber · myelinated · 98 ft/s · 20 ms',
+                'Slow fiber · unmyelinated · 3.3 ft/s · 600 ms',
             ],
             'Did not show the details of a hovered connection in imperial!'
         )
@@ -424,6 +434,247 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
             '≈ 20 in, whatever the height',
             'Did not keep an unscaled length in imperial!'
         )
+    }
+
+    @test()
+    protected static async showsNoEstimatesTableWithoutLengths() {
+        render(<SignalFlowGraph flow={this.flow} />)
+
+        assert.isNull(
+            screen.queryByRole('table', { name: /Conduction estimates/ }),
+            'Showed an estimates table without lengths!'
+        )
+    }
+
+    @test()
+    protected static async showsSingleLengthAndTimeColumns() {
+        render(<SignalFlowGraph flow={this.chainFlow} />)
+
+        const table = screen.getByRole('table', {
+            name: /Conduction estimates/,
+        })
+
+        assert.isEqualDeep(
+            [...table.querySelectorAll('thead th')].map(
+                (header) => header.textContent
+            ),
+            ['Connection', 'Fiber', 'Speed', 'Length', 'Time'],
+            'Did not show single length and time columns!'
+        )
+    }
+
+    @test()
+    protected static async tabulatesEachStartingPointWithAverageSpeedsAndTotal() {
+        render(<SignalFlowGraph flow={this.chainFlow} />)
+
+        assert.isEqualDeep(
+            this.estimateRows,
+            [
+                ['Receptor[5]'],
+                ['R → Re', 'Slow unmyelinated', '1.5 m/s', '20 cm', '133 ms'],
+                [
+                    'Re → Cx crosses midline',
+                    'Fast myelinated',
+                    '30 m/s',
+                    '50 cm',
+                    '17 ms',
+                ],
+                ['Total[3]', '70 cm', '150 ms'],
+            ],
+            'Did not tabulate each starting point with average speeds and a total!'
+        )
+    }
+
+    @test()
+    protected static async listsEachFiberOfAConnectionWithoutATotal() {
+        render(<SignalFlowGraph flow={this.detailedFlow} />)
+
+        assert.isEqualDeep(
+            this.estimateRows,
+            [
+                ['Relay[5]'],
+                [
+                    'Re → Cx crosses midline',
+                    'Fast fiber myelinated',
+                    '30 m/s',
+                    '50 cm',
+                    '17 ms',
+                ],
+                ['Slow fiber unmyelinated', '1 m/s', '500 ms'],
+            ],
+            'Did not list each fiber of a connection without a total!'
+        )
+    }
+
+    @test()
+    protected static async tabulatesInImperialUnits() {
+        render(<SignalFlowGraph flow={this.chainFlow} units="imperial" />)
+
+        assert.isEqualDeep(
+            this.estimateRows[1],
+            ['R → Re', 'Slow unmyelinated', '4.9 ft/s', '8 in', '133 ms'],
+            'Did not tabulate in imperial units!'
+        )
+    }
+
+    private static get estimateRows() {
+        const table = screen.getByRole('table', {
+            name: /Conduction estimates/,
+        })
+
+        return [...table.querySelectorAll('tbody tr')].map((row) =>
+            [...row.querySelectorAll<HTMLTableCellElement>('th, td')].map(
+                (cell) =>
+                    cell.colSpan > 1
+                        ? `${cell.textContent}[${cell.colSpan}]`
+                        : cell.textContent
+            )
+        )
+    }
+
+    private static get chainFlow(): Flow {
+        return {
+            nodes: this.flow.nodes,
+            edges: [
+                {
+                    id: 'in',
+                    source: 'receptor',
+                    target: 'relay',
+                    side: 'ipsilateral',
+                    lengthCm: 20,
+                    scalesWithHeight: true,
+                    fibers: [
+                        {
+                            name: 'Slow',
+                            isMyelinated: false,
+                            minMps: 1,
+                            maxMps: 2,
+                        },
+                    ],
+                },
+                {
+                    id: 'up',
+                    source: 'relay',
+                    target: 'cortex',
+                    side: 'contralateral',
+                    lengthCm: 50,
+                    scalesWithHeight: false,
+                    fibers: [
+                        {
+                            name: 'Fast',
+                            isMyelinated: true,
+                            minMps: 10,
+                            maxMps: 50,
+                        },
+                    ],
+                },
+            ],
+        }
+    }
+
+    @test()
+    protected static async offersTheHeightInCentimetersInSettings() {
+        render(<SignalFlowGraph flow={this.detailedFlow} heightCm={180} />)
+        this.openSettings()
+
+        assert.isEqual(
+            this.heightField('cm').value,
+            '180',
+            'Did not offer the height in centimeters in settings!'
+        )
+    }
+
+    @test()
+    protected static async offersNoHeightWithoutLengths() {
+        render(<SignalFlowGraph flow={this.flow} />)
+        this.openSettings()
+
+        assert.isNull(
+            screen.queryByLabelText('Height (cm)'),
+            'Offered a height without lengths!'
+        )
+    }
+
+    @test()
+    protected static async reportsTheEnteredHeight() {
+        const reported = this.renderReportingHeight('metric')
+
+        fireEvent.change(this.heightField('cm'), { target: { value: '182' } })
+
+        assert.isEqualDeep(
+            reported,
+            [182],
+            'Did not report the entered height!'
+        )
+    }
+
+    @test()
+    protected static async reportsTheReferenceHeightForAnEmptyHeight() {
+        const reported = this.renderReportingHeight('metric')
+
+        fireEvent.change(this.heightField('cm'), { target: { value: '' } })
+
+        assert.isEqualDeep(
+            reported,
+            [175],
+            'Did not report the reference height for an empty height!'
+        )
+    }
+
+    @test()
+    protected static async offersTheHeightInFeetAndInchesWithImperialUnits() {
+        this.renderReportingHeight('imperial')
+
+        assert.isEqualDeep(
+            [this.heightField('ft'), this.heightField('in')].map(
+                (field) => field.value
+            ),
+            ['5', '9'],
+            'Did not offer the height in feet and inches with imperial units!'
+        )
+    }
+
+    @test()
+    protected static async reportsAHeightInFeetAndInchesAsCentimeters() {
+        const reported = this.renderReportingHeight('imperial')
+
+        fireEvent.change(this.heightField('in'), { target: { value: '10' } })
+
+        assert.isTrue(
+            Math.abs(reported[0] - 177.8) < 0.01,
+            'Did not report a height in feet and inches as centimeters!'
+        )
+    }
+
+    @test()
+    protected static async carriesTwelveInchesOverToTheNextFoot() {
+        const reported = this.renderReportingHeight('imperial')
+
+        fireEvent.change(this.heightField('in'), { target: { value: '12' } })
+
+        assert.isTrue(
+            Math.abs(reported[0] - 6 * 12 * 2.54) < 0.01,
+            'Did not carry twelve inches over to the next foot!'
+        )
+    }
+
+    private static renderReportingHeight(units: 'metric' | 'imperial') {
+        const reported: number[] = []
+
+        render(
+            <SignalFlowGraph
+                flow={this.detailedFlow}
+                units={units}
+                onHeightChange={(heightCm) => reported.push(heightCm)}
+            />
+        )
+        this.openSettings()
+
+        return reported
+    }
+
+    private static heightField(unit: 'cm' | 'ft' | 'in') {
+        return screen.getByLabelText(`Height (${unit})`) as HTMLInputElement
     }
 
     private static get settingsButton() {

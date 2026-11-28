@@ -15,6 +15,7 @@ export interface SignalFlowGraphProps {
     heightCm?: number
     units?: Units
     onUnitsChange?: (units: Units) => void
+    onHeightChange?: (heightCm: number) => void
 }
 
 const SignalFlowGraph: React.FC<SignalFlowGraphProps> = ({
@@ -22,6 +23,7 @@ const SignalFlowGraph: React.FC<SignalFlowGraphProps> = ({
     heightCm = referenceHeightCm,
     units = 'metric',
     onUnitsChange,
+    onHeightChange,
 }) => {
     const { nodes, edges } = flow
 
@@ -62,104 +64,422 @@ const SignalFlowGraph: React.FC<SignalFlowGraphProps> = ({
     }
 
     return (
-        <div className="signal-flow" ref={cardRef}>
-            <button
-                type="button"
-                className="signal-flow__settings-button"
-                aria-label="Graph settings"
-                aria-expanded={areSettingsOpen}
-                title="Settings"
-                onClick={() => setAreSettingsOpen((wasOpen) => !wasOpen)}
-            >
-                <SettingsIcon />
-            </button>
-            {areSettingsOpen && (
-                <div className="signal-flow__settings">
-                    <fieldset className="signal-flow__setting">
-                        <legend>Show signals that start on the</legend>
-                        {sides.map((side) => (
-                            <label key={side} className="signal-flow__choice">
-                                <input
-                                    type="checkbox"
-                                    checked={inputSides[side]}
-                                    onChange={(change) =>
-                                        setInputSides({
-                                            ...inputSides,
-                                            [side]: change.target.checked,
-                                        })
-                                    }
-                                />
-                                {sideNames[side]}
-                            </label>
-                        ))}
-                    </fieldset>
-                    {hasLengths(flow) && (
-                        <div
-                            role="radiogroup"
-                            aria-labelledby={`${unitsName}-label`}
-                            className="signal-flow__setting"
-                        >
-                            <span
-                                id={`${unitsName}-label`}
-                                className="signal-flow__setting-name"
-                            >
-                                Units
-                            </span>
-                            {allUnits.map((option) => (
+        <>
+            <div className="signal-flow" ref={cardRef}>
+                <button
+                    type="button"
+                    className="signal-flow__settings-button"
+                    aria-label="Graph settings"
+                    aria-expanded={areSettingsOpen}
+                    title="Settings"
+                    onClick={() => setAreSettingsOpen((wasOpen) => !wasOpen)}
+                >
+                    <SettingsIcon />
+                </button>
+                {areSettingsOpen && (
+                    <div className="signal-flow__settings">
+                        <fieldset className="signal-flow__setting">
+                            <legend>Show signals that start on the</legend>
+                            {sides.map((side) => (
                                 <label
-                                    key={option}
+                                    key={side}
                                     className="signal-flow__choice"
                                 >
                                     <input
-                                        type="radio"
-                                        name={unitsName}
-                                        checked={units === option}
-                                        onChange={() => onUnitsChange?.(option)}
+                                        type="checkbox"
+                                        checked={inputSides[side]}
+                                        onChange={(change) =>
+                                            setInputSides({
+                                                ...inputSides,
+                                                [side]: change.target.checked,
+                                            })
+                                        }
                                     />
-                                    {unitNames[option]}
+                                    {sideNames[side]}
                                 </label>
                             ))}
-                        </div>
-                    )}
-                </div>
+                        </fieldset>
+                        {hasLengths(flow) && (
+                            <div
+                                role="radiogroup"
+                                aria-labelledby={`${unitsName}-label`}
+                                className="signal-flow__setting"
+                            >
+                                <span
+                                    id={`${unitsName}-label`}
+                                    className="signal-flow__setting-name"
+                                >
+                                    Units
+                                </span>
+                                {allUnits.map((option) => (
+                                    <label
+                                        key={option}
+                                        className="signal-flow__choice"
+                                    >
+                                        <input
+                                            type="radio"
+                                            name={unitsName}
+                                            checked={units === option}
+                                            onChange={() =>
+                                                onUnitsChange?.(option)
+                                            }
+                                        />
+                                        {unitNames[option]}
+                                    </label>
+                                ))}
+                            </div>
+                        )}
+                        {hasLengths(flow) && (
+                            <div className="signal-flow__setting">
+                                <span className="signal-flow__setting-name">
+                                    Height
+                                </span>
+                                <HeightFields
+                                    heightCm={heightCm}
+                                    units={units}
+                                    onChange={(next) =>
+                                        onHeightChange?.(
+                                            next > 0 ? next : referenceHeightCm
+                                        )
+                                    }
+                                />
+                            </div>
+                        )}
+                    </div>
+                )}
+                <LateralFlowGraphComponent
+                    nodes={drawn.nodes}
+                    edges={drawn.edges}
+                    viewPadding={roomForFullNames}
+                    onEdgeMouseEnter={showHoveredConnection}
+                    onEdgeMouseLeave={() => setHovered(undefined)}
+                />
+                {hovered && hoveredConnection && (
+                    <div
+                        role="tooltip"
+                        className="signal-flow__tooltip"
+                        style={{ left: hovered.x + 14, top: hovered.y + 14 }}
+                    >
+                        {detailLinesOf(
+                            hoveredConnection,
+                            nodes,
+                            heightCm,
+                            units
+                        ).map((line, index) => (
+                            <div
+                                key={index}
+                                className={
+                                    index === 0
+                                        ? 'signal-flow__tooltip-title'
+                                        : 'signal-flow__tooltip-line'
+                                }
+                            >
+                                {line}
+                            </div>
+                        ))}
+                    </div>
+                )}
+            </div>
+            {hasLengths(flow) && (
+                <ConductionTable
+                    flow={flow}
+                    heightCm={heightCm}
+                    units={units}
+                />
             )}
-            <LateralFlowGraphComponent
-                nodes={drawn.nodes}
-                edges={drawn.edges}
-                viewPadding={roomForFullNames}
-                onEdgeMouseEnter={showHoveredConnection}
-                onEdgeMouseLeave={() => setHovered(undefined)}
-            />
-            {hovered && hoveredConnection && (
-                <div
-                    role="tooltip"
-                    className="signal-flow__tooltip"
-                    style={{ left: hovered.x + 14, top: hovered.y + 14 }}
-                >
-                    {detailLinesOf(
-                        hoveredConnection,
-                        nodes,
-                        heightCm,
-                        units
-                    ).map((line, index) => (
-                        <div
-                            key={index}
-                            className={
-                                index === 0
-                                    ? 'signal-flow__tooltip-title'
-                                    : 'signal-flow__tooltip-line'
-                            }
-                        >
-                            {line}
-                        </div>
-                    ))}
-                </div>
-            )}
-        </div>
+        </>
     )
 }
 
 export default SignalFlowGraph
+
+const HeightFields: React.FC<HeightFieldsProps> = ({
+    heightCm,
+    units,
+    onChange,
+}) => {
+    if (units === 'metric') {
+        return (
+            <label className="signal-flow__height">
+                <input
+                    type="number"
+                    min={1}
+                    aria-label="Height (cm)"
+                    value={Math.round(heightCm)}
+                    onChange={(change) => onChange(Number(change.target.value))}
+                />
+                cm
+            </label>
+        )
+    }
+
+    const { feet, inches } = feetAndInchesOf(heightCm)
+
+    return (
+        <span className="signal-flow__height">
+            <input
+                type="number"
+                min={0}
+                aria-label="Height (ft)"
+                value={feet}
+                onChange={(change) =>
+                    onChange(
+                        cmFromFeetAndInches(Number(change.target.value), inches)
+                    )
+                }
+            />
+            ft
+            <input
+                type="number"
+                min={0}
+                aria-label="Height (in)"
+                value={inches}
+                onChange={(change) =>
+                    onChange(
+                        cmFromFeetAndInches(feet, Number(change.target.value))
+                    )
+                }
+            />
+            in
+        </span>
+    )
+}
+
+interface HeightFieldsProps {
+    heightCm: number
+    units: Units
+    onChange: (heightCm: number) => void
+}
+
+const ConductionTable: React.FC<ConductionTableProps> = ({
+    flow,
+    heightCm,
+    units,
+}) => {
+    const { nodes } = flow
+    const abbreviationOf = (id: string) =>
+        nodes.find((node) => node.id === id)?.abbreviation ?? id
+    const labelOf = (id: string) =>
+        nodes.find((node) => node.id === id)?.label ?? id
+
+    return (
+        <div className="conduction">
+            <table className="conduction__table">
+                <caption className="conduction__caption">
+                    Conduction estimates
+                    <span className="conduction__note">
+                        {` for someone ${heightText(heightCm, units)} tall · time = length ÷ average speed`}
+                    </span>
+                </caption>
+                <thead>
+                    <tr>
+                        <th>Connection</th>
+                        <th>Fiber</th>
+                        <th className="conduction__number">Speed</th>
+                        <th className="conduction__number">Length</th>
+                        <th className="conduction__number">Time</th>
+                    </tr>
+                </thead>
+                {startingGroupsOf(flow).map(
+                    ({ input, connections, isChain }) => {
+                        const lengthsCm = connections.map((connection) =>
+                            personLengthCmOf(connection, heightCm)
+                        )
+                        const timesMs = connections.map(
+                            ({ fibers = [] }, index) => {
+                                const lengthCm = lengthsCm[index]
+                                return fibers.map((fiber) =>
+                                    lengthCm === undefined
+                                        ? undefined
+                                        : msToTravel(
+                                              lengthCm,
+                                              averageMpsOf(fiber)
+                                          )
+                                )
+                            }
+                        )
+                        const canTotal =
+                            isChain &&
+                            timesMs.every(
+                                (times) =>
+                                    times.length === 1 && times[0] !== undefined
+                            )
+
+                        return (
+                            <tbody key={input} className="conduction__group">
+                                <tr>
+                                    <th
+                                        colSpan={5}
+                                        scope="colgroup"
+                                        className="conduction__start"
+                                    >
+                                        {labelOf(input)}
+                                    </th>
+                                </tr>
+                                {connections.flatMap((connection, index) => {
+                                    const lengthCm = lengthsCm[index]
+                                    const fibers = connection.fibers?.length
+                                        ? connection.fibers
+                                        : [undefined]
+
+                                    return fibers.map((fiber, fiberIndex) => (
+                                        <tr
+                                            key={`${connection.id}-${fiberIndex}`}
+                                        >
+                                            {fiberIndex === 0 && (
+                                                <td
+                                                    rowSpan={fibers.length}
+                                                    className="conduction__connection"
+                                                >
+                                                    {`${abbreviationOf(connection.source)} → ${abbreviationOf(connection.target)}`}
+                                                    {connection.side !==
+                                                        'ipsilateral' && (
+                                                        <>
+                                                            {' '}
+                                                            <span className="conduction__tag">
+                                                                {
+                                                                    sideTexts[
+                                                                        connection
+                                                                            .side
+                                                                    ]
+                                                                }
+                                                            </span>
+                                                        </>
+                                                    )}
+                                                </td>
+                                            )}
+                                            <td className="conduction__fiber">
+                                                {fiber ? (
+                                                    <>
+                                                        {fiber.name}{' '}
+                                                        <span
+                                                            className={`conduction__tag conduction__tag--${fiber.isMyelinated ? 'myelinated' : 'unmyelinated'}`}
+                                                        >
+                                                            {myelinationOf(
+                                                                fiber
+                                                            ).toLowerCase()}
+                                                        </span>
+                                                    </>
+                                                ) : (
+                                                    notShown
+                                                )}
+                                            </td>
+                                            <td className="conduction__number">
+                                                {fiber
+                                                    ? speedText(
+                                                          averageMpsOf(fiber),
+                                                          units
+                                                      )
+                                                    : notShown}
+                                            </td>
+                                            {fiberIndex === 0 && (
+                                                <td
+                                                    rowSpan={fibers.length}
+                                                    className="conduction__number"
+                                                >
+                                                    {lengthCm === undefined
+                                                        ? notShown
+                                                        : lengthText(
+                                                              lengthCm,
+                                                              units
+                                                          )}
+                                                </td>
+                                            )}
+                                            <td className="conduction__number">
+                                                {timeText(
+                                                    timesMs[index][fiberIndex]
+                                                )}
+                                            </td>
+                                        </tr>
+                                    ))
+                                })}
+                                {canTotal && (
+                                    <tr className="conduction__total">
+                                        <th colSpan={3} scope="row">
+                                            Total
+                                        </th>
+                                        <td className="conduction__number">
+                                            {lengthText(
+                                                sumOf(lengthsCm),
+                                                units
+                                            )}
+                                        </td>
+                                        <td className="conduction__number">
+                                            {timeText(
+                                                sumOf(
+                                                    timesMs.map(
+                                                        ([time]) => time
+                                                    )
+                                                )
+                                            )}
+                                        </td>
+                                    </tr>
+                                )}
+                            </tbody>
+                        )
+                    }
+                )}
+            </table>
+        </div>
+    )
+}
+
+interface ConductionTableProps {
+    flow: Flow
+    heightCm: number
+    units: Units
+}
+
+const notShown = '—'
+
+function startingGroupsOf(flow: Flow) {
+    return inputsOf(flow)
+        .map((input) => {
+            const connections: Connection[] = []
+            const visited = [input]
+
+            for (let index = 0; index < visited.length; index++) {
+                const outgoing = flow.edges.filter(
+                    ({ source }) => source === visited[index]
+                )
+
+                for (const connection of outgoing) {
+                    connections.push(connection)
+                    if (!visited.includes(connection.target)) {
+                        visited.push(connection.target)
+                    }
+                }
+            }
+
+            const isChain = visited.every(
+                (id) =>
+                    flow.edges.filter(({ source }) => source === id).length <= 1
+            )
+
+            return { input, connections, isChain }
+        })
+        .filter(({ connections }) => connections.length > 0)
+}
+
+function personLengthCmOf(connection: Connection, heightCm: number) {
+    const { lengthCm, scalesWithHeight } = connection
+
+    if (lengthCm === undefined) {
+        return undefined
+    }
+
+    return scalesWithHeight
+        ? (lengthCm * heightCm) / referenceHeightCm
+        : lengthCm
+}
+
+function timeText(ms?: number) {
+    return ms === undefined ? notShown : `${ms} ms`
+}
+
+function sumOf(values: (number | undefined)[]) {
+    return values.reduce<number>((total, value) => total + (value ?? 0), 0)
+}
 
 export interface Flow {
     nodes: SimpleNode[]
@@ -174,6 +494,7 @@ export interface Connection extends LateralizedEdge {
 
 export interface Fiber {
     name: string
+    isMyelinated: boolean
     minMps: number
     maxMps: number
 }
@@ -193,7 +514,7 @@ export const cmPerInch = 2.54
 
 const inchesPerFoot = 12
 
-export function feetAndInchesOf(cm: number) {
+function feetAndInchesOf(cm: number) {
     const totalInches = Math.round(cm / cmPerInch)
 
     return {
@@ -202,7 +523,7 @@ export function feetAndInchesOf(cm: number) {
     }
 }
 
-export function cmFromFeetAndInches(feet: number, inches: number) {
+function cmFromFeetAndInches(feet: number, inches: number) {
     return (feet * inchesPerFoot + inches) * cmPerInch
 }
 
@@ -245,9 +566,7 @@ function detailLinesOf(
         return [title]
     }
 
-    const personLengthCm = scalesWithHeight
-        ? (lengthCm * heightCm) / referenceHeightCm
-        : lengthCm
+    const personLengthCm = personLengthCmOf(connection, heightCm)!
 
     const lengthLine = scalesWithHeight
         ? `≈ ${lengthText(personLengthCm, units)} for someone ${heightText(heightCm, units)} tall`
@@ -257,11 +576,8 @@ function detailLinesOf(
         title,
         lengthLine,
         ...fibers.map(
-            ({ name, minMps, maxMps }) =>
-                `${name} · ${speedRangeText(minMps, maxMps, units)} · ${rangeText(
-                    msToTravel(personLengthCm, maxMps),
-                    msToTravel(personLengthCm, minMps)
-                )} ms`
+            (fiber) =>
+                `${fiber.name} · ${myelinationOf(fiber).toLowerCase()} · ${speedText(averageMpsOf(fiber), units)} · ${msToTravel(personLengthCm, averageMpsOf(fiber))} ms`
         ),
     ]
 }
@@ -282,17 +598,22 @@ function heightText(cm: number, units: Units) {
     return `${feet}'${inches}"`
 }
 
-function speedRangeText(minMps: number, maxMps: number, units: Units) {
+function averageMpsOf({ minMps, maxMps }: Fiber) {
+    return (minMps + maxMps) / 2
+}
+
+function myelinationOf({ isMyelinated }: Fiber) {
+    return isMyelinated ? 'Myelinated' : 'Unmyelinated'
+}
+
+function speedText(mps: number, units: Units) {
     if (units === 'metric') {
-        return `${rangeText(minMps, maxMps)} m/s`
+        return `${Number(mps.toFixed(2))} m/s`
     }
 
-    const feetPerSecond = (mps: number) => {
-        const fps = mps * feetPerMeter
-        return fps < 10 ? Number(fps.toFixed(1)) : Math.round(fps)
-    }
+    const fps = mps * feetPerMeter
 
-    return `${rangeText(feetPerSecond(minMps), feetPerSecond(maxMps))} ft/s`
+    return `${fps < 10 ? Number(fps.toFixed(1)) : Math.round(fps)} ft/s`
 }
 
 function msToTravel(lengthCm: number, speedMps: number) {
@@ -300,10 +621,6 @@ function msToTravel(lengthCm: number, speedMps: number) {
     const cmPerMeter = 100
 
     return Math.round((lengthCm / cmPerMeter / speedMps) * msPerSecond)
-}
-
-function rangeText(low: number, high: number) {
-    return low === high ? `${low}` : `${low}–${high}`
 }
 
 const sideTexts: Record<LateralizedEdge['side'], string> = {

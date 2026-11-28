@@ -1,10 +1,8 @@
 import React from 'react'
 
 import SignalFlowGraph, {
-    cmFromFeetAndInches,
     Connection,
     Fiber,
-    feetAndInchesOf,
     Flow,
     hasLengths,
     referenceHeightCm,
@@ -18,12 +16,6 @@ export interface ModelsViewProps {
 
 const ModelsView: React.FC<ModelsViewProps> = ({ model, onModelChange }) => {
     const { flow, heightCm, units } = model
-
-    const changeHeight = (nextHeightCm: number) =>
-        onModelChange({
-            ...model,
-            heightCm: nextHeightCm > 0 ? nextHeightCm : referenceHeightCm,
-        })
 
     const applyFlowTemplate = (id: TemplateId) =>
         onModelChange({ ...model, flow: flowTemplates[id].flow })
@@ -49,6 +41,9 @@ const ModelsView: React.FC<ModelsViewProps> = ({ model, onModelChange }) => {
                         onUnitsChange={(next) =>
                             onModelChange({ ...model, units: next })
                         }
+                        onHeightChange={(next) =>
+                            onModelChange({ ...model, heightCm: next })
+                        }
                     />
                 )}
                 <div className="models__actions">
@@ -68,32 +63,10 @@ const ModelsView: React.FC<ModelsViewProps> = ({ model, onModelChange }) => {
                         ))}
                     </select>
                     {hasLengths(flow) && (
-                        <>
-                            {units === 'imperial' ? (
-                                <FeetAndInchesFields
-                                    heightCm={heightCm}
-                                    onChange={changeHeight}
-                                />
-                            ) : (
-                                <label className="models__height">
-                                    Height (cm)
-                                    <input
-                                        type="number"
-                                        min={1}
-                                        value={heightCm}
-                                        onChange={(change) =>
-                                            changeHeight(
-                                                Number(change.target.value)
-                                            )
-                                        }
-                                    />
-                                </label>
-                            )}
-                            <span className="models__hint">
-                                Hover a connection for its estimated length and
-                                conduction times
-                            </span>
-                        </>
+                        <span className="models__hint">
+                            Hover a connection for its estimated length and
+                            conduction times
+                        </span>
                     )}
                 </div>
             </section>
@@ -102,48 +75,6 @@ const ModelsView: React.FC<ModelsViewProps> = ({ model, onModelChange }) => {
 }
 
 export default ModelsView
-
-const FeetAndInchesFields: React.FC<FeetAndInchesFieldsProps> = ({
-    heightCm,
-    onChange,
-}) => {
-    const { feet, inches } = feetAndInchesOf(heightCm)
-
-    return (
-        <span className="models__height">
-            Height
-            <input
-                type="number"
-                min={0}
-                aria-label="Height (ft)"
-                value={feet}
-                onChange={(change) =>
-                    onChange(
-                        cmFromFeetAndInches(Number(change.target.value), inches)
-                    )
-                }
-            />
-            ft
-            <input
-                type="number"
-                min={0}
-                aria-label="Height (in)"
-                value={inches}
-                onChange={(change) =>
-                    onChange(
-                        cmFromFeetAndInches(feet, Number(change.target.value))
-                    )
-                }
-            />
-            in
-        </span>
-    )
-}
-
-interface FeetAndInchesFieldsProps {
-    heightCm: number
-    onChange: (heightCm: number) => void
-}
 
 export interface Model {
     flow: Flow
@@ -242,13 +173,23 @@ function connection(
 }
 
 function cTactile(): Fiber {
-    return { name: 'C-tactile (unmyelinated C)', minMps: 0.6, maxMps: 1.3 }
+    return { name: 'C-tactile', isMyelinated: false, minMps: 0.6, maxMps: 1.3 }
 }
 
 function laminaIProjection(tract: string): Fiber {
-    return { name: `${tract} lamina I axons`, minMps: 3, maxMps: 30 }
+    return {
+        name: `${tract} lamina I axons`,
+        isMyelinated: true,
+        minMps: 3,
+        maxMps: 30,
+    }
 }
 
 function thalamocortical(): Fiber {
-    return { name: 'Thalamocortical axons', minMps: 5, maxMps: 20 }
+    return {
+        name: 'Thalamocortical axons',
+        isMyelinated: true,
+        minMps: 5,
+        maxMps: 20,
+    }
 }

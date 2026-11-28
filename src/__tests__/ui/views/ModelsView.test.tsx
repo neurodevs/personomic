@@ -110,9 +110,10 @@ export default class ModelsViewTest extends AbstractPackageTest {
     }
 
     @test()
-    protected static async keepsTheEnteredHeight() {
+    protected static async keepsTheHeightEnteredInTheGraphSettings() {
         this.render()
         this.choose('Flow template', 'cTactileAfferent')
+        this.openGraphSettings()
 
         fireEvent.change(screen.getByLabelText('Height (cm)'), {
             target: { value: '182' },
@@ -141,6 +142,30 @@ export default class ModelsViewTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async marksWhichCTPathwayFibersAreMyelinated() {
+        this.render()
+
+        this.choose('Flow template', 'cTactileAfferent')
+
+        assert.isEqualDeep(
+            this.latestModel.flow.edges.map(({ id, fibers = [] }) => [
+                id,
+                fibers.map(({ isMyelinated }) => isMyelinated),
+            ]),
+            [
+                ['ctCheek-sp5c', [false]],
+                ['ctForearm-spL1Cervical', [false]],
+                ['ctCalf-spL1Lumbosacral', [false]],
+                ['sp5c-vmpo', [true]],
+                ['spL1Cervical-vmpo', [true]],
+                ['spL1Lumbosacral-vmpo', [true]],
+                ['vmpo-postIC', [true]],
+            ],
+            'Did not mark which CT pathway fibers are myelinated!'
+        )
+    }
+
+    @test()
     protected static async keepsHeadLengthsFromScalingWithHeight() {
         this.render()
 
@@ -152,16 +177,6 @@ export default class ModelsViewTest extends AbstractPackageTest {
                 .map(({ id }) => id),
             ['ctCheek-sp5c', 'sp5c-vmpo', 'vmpo-postIC'],
             'Did not keep head lengths from scaling with height!'
-        )
-    }
-
-    @test()
-    protected static async asksForHeightOnlyWhenLengthsAreEstimated() {
-        this.render()
-
-        assert.isNull(
-            screen.queryByLabelText('Height (cm)'),
-            'Asked for height when no lengths were estimated!'
         )
     }
 
@@ -179,57 +194,25 @@ export default class ModelsViewTest extends AbstractPackageTest {
     }
 
     @test()
-    protected static async showsTheHeightInFeetAndInchesWithImperialUnits() {
+    protected static async asksForHeightOnlyInTheGraphSettings() {
         this.render()
 
-        this.useImperialUnits()
+        this.choose('Flow template', 'cTactileAfferent')
 
-        assert.isEqualDeep(
-            [this.heightField('ft'), this.heightField('in')].map(
-                (field) => field.value
-            ),
-            ['5', '9'],
-            'Did not show the height in feet and inches with imperial units!'
+        assert.isNull(
+            screen.queryByLabelText('Height (cm)'),
+            'Asked for height outside the graph settings!'
         )
-    }
-
-    @test()
-    protected static async keepsAHeightEnteredInFeetAndInchesAsCentimeters() {
-        this.render()
-        this.useImperialUnits()
-
-        fireEvent.change(this.heightField('in'), { target: { value: '10' } })
-
-        assert.isTrue(
-            Math.abs(this.latestModel.heightCm - 177.8) < 0.01,
-            'Did not keep a height entered in feet and inches as centimeters!'
-        )
-    }
-
-    @test()
-    protected static async carriesTwelveInchesOverToTheNextFoot() {
-        this.render()
-        this.useImperialUnits()
-
-        fireEvent.change(this.heightField('in'), { target: { value: '12' } })
-
-        assert.isEqualDeep(
-            [this.heightField('ft'), this.heightField('in')].map(
-                (field) => field.value
-            ),
-            ['6', '0'],
-            'Did not carry twelve inches over to the next foot!'
-        )
-    }
-
-    private static heightField(unit: 'ft' | 'in') {
-        return screen.getByLabelText(`Height (${unit})`) as HTMLInputElement
     }
 
     private static useImperialUnits() {
         this.choose('Flow template', 'cTactileAfferent')
-        fireEvent.click(screen.getByRole('button', { name: 'Graph settings' }))
+        this.openGraphSettings()
         fireEvent.click(screen.getByRole('radio', { name: 'Imperial' }))
+    }
+
+    private static openGraphSettings() {
+        fireEvent.click(screen.getByRole('button', { name: 'Graph settings' }))
     }
 
     private static connectionsFrom(sources: string[]) {
