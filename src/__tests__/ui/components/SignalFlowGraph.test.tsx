@@ -283,6 +283,62 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async offersNoGroupSettingWithoutGroups() {
+        render(<SignalFlowGraph flow={this.flow} />)
+        this.openSettings()
+
+        assert.isTrue(
+            screen.queryByRole('checkbox', { name: 'Show groups' }) === null,
+            'Offered a group setting without groups!'
+        )
+    }
+
+    @test()
+    protected static async drawsStructureGroupsWithoutLabelsAtFirst() {
+        render(<SignalFlowGraph flow={this.groupedFlow} />)
+
+        assert.isEqualDeep(
+            {
+                groups: lastFakeLateralFlowGraphProps?.nodes.map(
+                    ({ group }) => group
+                ),
+                showsGroups: lastFakeLateralFlowGraphProps?.showsGroups,
+            },
+            {
+                groups: ['Receptors', 'Receptors', 'Cortex'],
+                showsGroups: false,
+            },
+            'Did not draw structure groups without labels at first!'
+        )
+    }
+
+    @test()
+    protected static async showsGroupLabelsWhenTurnedOn() {
+        render(<SignalFlowGraph flow={this.groupedFlow} />)
+        this.openSettings()
+
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Show groups' }))
+
+        assert.isTrue(
+            lastFakeLateralFlowGraphProps?.showsGroups === true,
+            'Did not show group labels when turned on!'
+        )
+    }
+
+    private static get groupedFlow(): Flow {
+        const flow = this.flow
+        const groups = ['Receptors', 'Receptors', 'Cortex']
+
+        return {
+            ...flow,
+            nodes: flow.nodes.map((node, index) => ({
+                ...node,
+                group: groups[index],
+            })),
+        }
+    }
+
+    @test()
     protected static async explainsTheTogglesAsWhereSignalsStart() {
         render(<SignalFlowGraph flow={this.flow} />)
         this.openSettings()

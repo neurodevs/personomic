@@ -146,6 +146,48 @@ export default class ModelsViewTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async readsStructureGroups() {
+        const flow = this.flow
+        const grouped = {
+            ...flow,
+            nodes: flow.nodes.map((node) => ({ ...node, group: 'Periphery' })),
+        }
+        this.receiveFlow(grouped)
+
+        assert.isEqualDeep(
+            this.latestModel.flow,
+            grouped,
+            'Did not read structure groups!'
+        )
+    }
+
+    @test()
+    protected static async skipsStructureGroupsItCannotRead() {
+        const flow = this.flow
+        this.receiveFlow({
+            ...flow,
+            nodes: flow.nodes.map((node) => ({ ...node, group: 7 })),
+        })
+
+        assert.isEqualDeep(
+            this.latestModel.flow,
+            flow,
+            'Did not skip structure groups it could not read!'
+        )
+    }
+
+    private static receiveFlow(flow: unknown) {
+        this.render()
+        this.receiveTemplates([
+            {
+                fileName: 'grouped.json',
+                template: { schemaVersion: 1, name: 'Grouped', flow },
+            },
+        ])
+        this.choose('Flow template', 'grouped.json')
+    }
+
+    @test()
     protected static async readsLengthsThatDifferBySide() {
         const flow = this.flow
         const sided = {

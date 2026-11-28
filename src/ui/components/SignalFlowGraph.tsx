@@ -37,6 +37,8 @@ const SignalFlowGraph: React.FC<SignalFlowGraphProps> = ({
         right: true,
     })
     const [hiddenStarts, setHiddenStarts] = useState<Set<string>>(new Set())
+    const [showsGroups, setShowsGroups] = useState(false)
+    const hasGroups = nodes.some(({ group }) => group !== undefined)
     const [hovered, setHovered] = useState<HoveredConnection>()
 
     const drawn = useMemo(
@@ -126,6 +128,18 @@ const SignalFlowGraph: React.FC<SignalFlowGraphProps> = ({
                                 </label>
                             ))}
                         </fieldset>
+                        {hasGroups && (
+                            <label className="signal-flow__choice signal-flow__setting">
+                                <input
+                                    type="checkbox"
+                                    checked={showsGroups}
+                                    onChange={() =>
+                                        setShowsGroups((wasShown) => !wasShown)
+                                    }
+                                />
+                                Show groups
+                            </label>
+                        )}
                         {hasLengths(flow) && (
                             <div
                                 role="radiogroup"
@@ -178,6 +192,7 @@ const SignalFlowGraph: React.FC<SignalFlowGraphProps> = ({
                     nodes={drawn.nodes}
                     edges={drawn.edges}
                     viewPadding={roomForFullNames}
+                    showsGroups={showsGroups}
                     onEdgeMouseEnter={showHoveredConnection}
                     onEdgeMouseLeave={() => setHovered(undefined)}
                 />

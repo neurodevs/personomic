@@ -158,10 +158,11 @@ function flowFrom(contents: unknown): Flow {
             .filter(({ id, label, abbreviation }) =>
                 [id, label, abbreviation].every(isText)
             )
-            .map(({ id, label, abbreviation }) => ({
+            .map(({ id, label, abbreviation, group }) => ({
                 id: id as string,
                 label: label as string,
                 abbreviation: abbreviation as string,
+                ...(isText(group) ? { group } : {}),
             })),
         edges: arrayOf(edges).filter(isPlainObject).flatMap(connectionsFrom),
     }
