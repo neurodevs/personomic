@@ -3491,6 +3491,7 @@ input.event-markers__name,
   padding-top: 22px;
 }
 
-.conduction__table .conduction__spaced > td {
-  padding-top: 20px;
+.conduction__heading > th,
+.conduction__table .conduction__heading > td {
+  vertical-align: baseline;
 }

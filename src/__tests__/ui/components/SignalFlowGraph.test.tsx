@@ -1551,6 +1551,84 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async roundsTimesOnlyWhenShowingThem() {
+        render(<SignalFlowGraph flow={this.fractionalFlow} />)
+        const collapsed = this.estimateRows
+
+        fireEvent.click(this.estimateToggle('Receptor'))
+
+        assert.isEqualDeep(
+            [collapsed, this.estimateRows.slice(1).map((row) => row.slice(-2))],
+            [
+                [['Receptor[3]', '3 cm', '3 ms', '']],
+                [
+                    ['1 ms', '1 ms'],
+                    ['1 ms', '3 ms'],
+                    ['3 ms', ''],
+                ],
+            ],
+            'Did not round times only when showing them!'
+        )
+    }
+
+    @test()
+    protected static async roundsTheTimeInAnInfoBubble() {
+        render(<SignalFlowGraph flow={this.fractionalFlow} />)
+        fireEvent.click(this.estimateToggle('Receptor'))
+
+        this.openInfo('About the R → Re Fiber time')
+
+        assert.isEqual(
+            this.infoLines[1],
+            'Worked out: 1 cm ÷ 10 m/s = 1 ms',
+            'Did not round the time in an info bubble!'
+        )
+    }
+
+    @test()
+    protected static async roundsTheTimeOfAHoveredConnection() {
+        render(<SignalFlowGraph flow={this.fractionalFlow} />)
+
+        this.hoverConnection('in-left-left')
+
+        assert.isEqual(
+            this.tooltipLines.at(-1),
+            'Time: 1 ms',
+            'Did not round the time of a hovered connection!'
+        )
+    }
+
+    @test()
+    protected static async marksHeadingRowsSoTheirTotalsAlign() {
+        render(<SignalFlowGraph flow={this.chainFlow} />)
+
+        assert.isTrue(
+            this.estimateTableRows[0].classList.contains('conduction__heading'),
+            'Did not mark heading rows so their totals align!'
+        )
+    }
+
+    private static get fractionalFlow(): Flow {
+        const flow = this.chainFlow
+
+        return {
+            ...flow,
+            edges: flow.edges.map((edge) => ({
+                ...edge,
+                lengthCm: 1.3,
+                fibers: [
+                    {
+                        name: 'Fiber',
+                        isMyelinated: true,
+                        minMps: 10,
+                        maxMps: 10,
+                    },
+                ],
+            })),
+        }
+    }
+
+    @test()
     protected static async endsEachLineWithAFootAtItsLastRow() {
         this.renderExpanded(<SignalFlowGraph flow={this.streamFlow} />)
 

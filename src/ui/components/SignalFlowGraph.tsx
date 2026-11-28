@@ -380,7 +380,7 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
             rows: [
                 [
                     'Worked out',
-                    `${lengthText(lengthCm, units)} ÷ ${speedText(averageMps, units)} = ${msToTravel(lengthCm, averageMps)} ms`,
+                    `${lengthText(lengthCm, units)} ÷ ${speedText(averageMps, units)} = ${timeText(msToTravel(lengthCm, averageMps))}`,
                 ],
                 ['Length basis', basesOf(connection.lengthEvidence)],
                 ['Speed basis', basesOf(fiber.speedEvidence)],
@@ -525,7 +525,11 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
         return (
             <tr
                 key={key}
-                className={isSpaced ? 'conduction__spaced' : undefined}
+                className={
+                    isSpaced
+                        ? 'conduction__heading conduction__spaced'
+                        : 'conduction__heading'
+                }
             >
                 <th
                     colSpan={showsTotals ? 3 : columnCount}
@@ -1396,7 +1400,7 @@ function referenceLengthCmOf({ lengthCm }: Connection, side?: Side) {
 }
 
 function timeText(ms?: number) {
-    return ms === undefined ? notShown : `${ms} ms`
+    return ms === undefined ? notShown : `${Math.round(ms)} ms`
 }
 
 function sumOf(values: (number | undefined)[]) {
@@ -1568,7 +1572,7 @@ function detailsOf(
         rows.push(
             ['Fiber', `${fiber.name}, ${myelinationOf(fiber).toLowerCase()}`],
             ['Speed', speedDetailOf(fiber, units)],
-            ['Time', `${msToTravel(personLengthCm, averageMpsOf(fiber))} ms`]
+            ['Time', timeText(msToTravel(personLengthCm, averageMpsOf(fiber)))]
         )
     }
 
@@ -1630,7 +1634,7 @@ function msToTravel(lengthCm: number, speedMps: number) {
     const msPerSecond = 1000
     const cmPerMeter = 100
 
-    return Math.round((lengthCm / cmPerMeter / speedMps) * msPerSecond)
+    return (lengthCm / cmPerMeter / speedMps) * msPerSecond
 }
 
 const sideTexts: Record<LateralizedEdge['side'], string> = {
