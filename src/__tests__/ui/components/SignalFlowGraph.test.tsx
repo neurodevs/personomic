@@ -234,7 +234,7 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
 
         assert.isEqualDeep(
             this.estimateRows,
-            [['Receptor[6]']],
+            [['Receptor[3]', '20 cm', '133 ms', '']],
             'Did not leave a turned off starting point out of the estimates!'
         )
     }
@@ -1040,6 +1040,53 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async totalsACollapsedStartingPointWithOneRoute() {
+        render(<SignalFlowGraph flow={this.chainFlow} />)
+
+        assert.isEqualDeep(
+            this.estimateRows,
+            [['Receptor[3]', '70 cm', '150 ms', '']],
+            'Did not total a collapsed starting point with one route!'
+        )
+    }
+
+    @test()
+    protected static async totalsEachSideOfACollapsedBranchingRoute() {
+        render(<SignalFlowGraph flow={this.sidedFlow} />)
+
+        assert.isEqualDeep(
+            this.estimateRows,
+            [
+                [
+                    'Receptor[3]',
+                    'Left 80 cmRight 50 cm',
+                    'Left 153 msRight 143 ms',
+                    '',
+                ],
+            ],
+            'Did not total each side of a collapsed branching route!'
+        )
+    }
+
+    @test()
+    protected static async leavesACollapsedLoopingChainUntotalled() {
+        const flow = this.chainFlow
+        flow.edges.push({
+            ...flow.edges[1],
+            id: 'back',
+            source: 'cortex',
+            target: 'relay',
+        })
+        render(<SignalFlowGraph flow={flow} />)
+
+        assert.isEqualDeep(
+            this.estimateRows,
+            [['Receptor[6]']],
+            'Did not leave a collapsed looping chain untotalled!'
+        )
+    }
+
+    @test()
     protected static async expandsAStartingPointWithOneRouteToItsConnections() {
         render(<SignalFlowGraph flow={this.chainFlow} />)
 
@@ -1060,7 +1107,11 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
 
         assert.isEqualDeep(
             this.estimateRows,
-            [['Receptor[6]'], ['to Relay[6]'], ['to Cortex[6]']],
+            [
+                ['Receptor[6]'],
+                ['to Relay[3]', '20 cm', '133 ms', ''],
+                ['to Cortex[3]', '50 cm', '17 ms', ''],
+            ],
             'Did not expand a starting point with routes to the routes!'
         )
     }
@@ -1076,7 +1127,7 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
             this.estimateRows.map(([first]) => first),
             [
                 'Receptor[6]',
-                'to Relay[6]',
+                'to Relay[3]',
                 'to Cortex[6]',
                 'R → Cx crosses midline',
                 'Total[3]',

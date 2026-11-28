@@ -3334,7 +3334,12 @@ input.event-markers__name,
   color: var(--text-primary);
 }
 
-.conduction__group + .conduction__group .conduction__start {
+.conduction__route,
+.conduction__side {
+  border-top: 1px solid var(--border);
+}
+
+.conduction__group + .conduction__group > tr:first-child > * {
   border-top: 1px solid var(--border-strong);
 }
 
@@ -3433,4 +3438,8 @@ input.event-markers__name,
   letter-spacing: 0.06em;
   text-align: left;
   text-transform: uppercase;
+}
+
+.conduction__side-total {
+  display: block;
 }

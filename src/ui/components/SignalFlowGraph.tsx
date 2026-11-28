@@ -428,6 +428,66 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
         </tr>
     )
 
+    const headingRowView = ({
+        key,
+        className,
+        toggle,
+        label,
+        totals,
+    }: {
+        key: string
+        className: string
+        toggle: { isOpen: boolean; onToggle: () => void }
+        label: string
+        totals?: RouteTotal[]
+    }) => {
+        const showsTotals = !toggle.isOpen && totals !== undefined
+        const totalCell = (textOf: (total: RouteTotal) => string) => (
+            <td className="conduction__number">
+                {totals?.map((total) =>
+                    total.side ? (
+                        <span
+                            key={total.side}
+                            className="conduction__side-total"
+                        >
+                            {`${sideNames[total.side]} ${textOf(total)}`}
+                        </span>
+                    ) : (
+                        textOf(total)
+                    )
+                )}
+            </td>
+        )
+
+        return (
+            <tr key={key}>
+                <th
+                    colSpan={showsTotals ? 3 : columnCount}
+                    scope="colgroup"
+                    className={className}
+                >
+                    <button
+                        type="button"
+                        className="conduction__toggle"
+                        aria-expanded={toggle.isOpen}
+                        onClick={toggle.onToggle}
+                    >
+                        {label}
+                    </button>
+                </th>
+                {showsTotals && (
+                    <>
+                        {totalCell(({ lengthCm }) =>
+                            lengthText(lengthCm, units)
+                        )}
+                        {totalCell(({ timeMs }) => timeText(timeMs))}
+                        <td />
+                    </>
+                )}
+            </tr>
+        )
+    }
+
     const totalView = (route: Route, rows: RouteRow[], key: string) =>
         canTotal(route, rows) && (
             <tr key={`${key}-total`} className="conduction__total">
@@ -476,22 +536,16 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
 
                     return (
                         <tbody key={input} className="conduction__group">
-                            <tr>
-                                <th
-                                    colSpan={columnCount}
-                                    scope="colgroup"
-                                    className="conduction__start"
-                                >
-                                    <button
-                                        type="button"
-                                        className="conduction__toggle"
-                                        aria-expanded={startToggle.isOpen}
-                                        onClick={startToggle.onToggle}
-                                    >
-                                        {labelOf(input)}
-                                    </button>
-                                </th>
-                            </tr>
+                            {headingRowView({
+                                key: 'start',
+                                className: 'conduction__start',
+                                toggle: startToggle,
+                                label: labelOf(input),
+                                totals:
+                                    routes.length === 1
+                                        ? routeTotalsOf(routes[0], heightCm)
+                                        : undefined,
+                            })}
                             {startToggle.isOpen &&
                                 routes.flatMap((route, routeIndex) => {
                                     const { shared, branches } = routePartsOf(
@@ -507,32 +561,21 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
                                     const key = `${routeIndex}`
 
                                     return [
-                                        hasHeading && (
-                                            <tr key={`${key}-to`}>
-                                                <th
-                                                    colSpan={columnCount}
-                                                    scope="colgroup"
-                                                    className="conduction__route"
-                                                >
-                                                    <button
-                                                        type="button"
-                                                        className="conduction__toggle"
-                                                        aria-expanded={
-                                                            routeToggle.isOpen
-                                                        }
-                                                        onClick={
-                                                            routeToggle.onToggle
-                                                        }
-                                                    >
-                                                        {routeHeadingOf(
-                                                            route,
-                                                            labelOf,
-                                                            abbreviationOf
-                                                        )}
-                                                    </button>
-                                                </th>
-                                            </tr>
-                                        ),
+                                        hasHeading &&
+                                            headingRowView({
+                                                key: `${key}-to`,
+                                                className: 'conduction__route',
+                                                toggle: routeToggle,
+                                                label: routeHeadingOf(
+                                                    route,
+                                                    labelOf,
+                                                    abbreviationOf
+                                                ),
+                                                totals: routeTotalsOf(
+                                                    route,
+                                                    heightCm
+                                                ),
+                                            }),
                                         ...(isRouteOpen
                                             ? [
                                                   ...shared.map((row) =>
@@ -947,6 +990,35 @@ interface RouteRow {
     lengthCm?: number
     timeMs?: number
     arrivalMs?: number
+}
+
+function routeTotalsOf(
+    route: Route,
+    heightCm: number
+): RouteTotal[] | undefined {
+    const { shared, branches } = routePartsOf(route, heightCm)
+    const parts = branches
+        ? branches.map(({ side, rows }) => ({
+              side,
+              rows: [...shared, ...rows],
+          }))
+        : [{ side: undefined, rows: shared }]
+
+    if (!parts.every(({ rows }) => canTotal(route, rows))) {
+        return undefined
+    }
+
+    return parts.map(({ side, rows }) => ({
+        side,
+        lengthCm: sumOf(rows.map(({ lengthCm }) => lengthCm)),
+        timeMs: sumOf(rows.map(({ timeMs }) => timeMs)),
+    }))
+}
+
+interface RouteTotal {
+    side?: Side
+    lengthCm: number
+    timeMs: number
 }
 
 function canTotal(route: Route, rows: RouteRow[]) {
