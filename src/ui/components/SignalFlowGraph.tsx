@@ -36,12 +36,20 @@ const SignalFlowGraph: React.FC<SignalFlowGraphProps> = ({
         left: true,
         right: true,
     })
+    const [hiddenStarts, setHiddenStarts] = useState<Set<string>>(new Set())
     const [hovered, setHovered] = useState<HoveredConnection>()
 
     const drawn = useMemo(
-        () => drawnGraphOf(flow, inputSides),
-        [flow, inputSides]
+        () => drawnGraphOf(flow, inputSides, hiddenStarts),
+        [flow, inputSides, hiddenStarts]
     )
+
+    const toggleStart = (id: string) =>
+        setHiddenStarts((previous) => {
+            const next = new Set(previous)
+            next[next.has(id) ? 'delete' : 'add'](id)
+            return next
+        })
 
     if (nodes.length === 0) {
         return null
@@ -101,6 +109,20 @@ const SignalFlowGraph: React.FC<SignalFlowGraphProps> = ({
                                         }
                                     />
                                     {sideNames[side]}
+                                </label>
+                            ))}
+                        </fieldset>
+                        <fieldset className="signal-flow__setting">
+                            <legend>Show signals that start at</legend>
+                            {inputsOf(flow).map((id) => (
+                                <label key={id} className="signal-flow__choice">
+                                    <input
+                                        type="checkbox"
+                                        checked={!hiddenStarts.has(id)}
+                                        onChange={() => toggleStart(id)}
+                                    />
+                                    {nodes.find((node) => node.id === id)
+                                        ?.label ?? id}
                                 </label>
                             ))}
                         </fieldset>
@@ -177,6 +199,7 @@ const SignalFlowGraph: React.FC<SignalFlowGraphProps> = ({
             {hasLengths(flow) && (
                 <ConductionTable
                     flow={flow}
+                    hiddenStarts={hiddenStarts}
                     heightCm={heightCm}
                     units={units}
                 />
@@ -247,6 +270,7 @@ interface HeightFieldsProps {
 
 const ConductionTable: React.FC<ConductionTableProps> = ({
     flow,
+    hiddenStarts,
     heightCm,
     units,
 }) => {
@@ -260,7 +284,9 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
     const columnCount = 6
     const titleId = useId()
 
-    const startingRoutes = startingRoutesOf(flow)
+    const startingRoutes = startingRoutesOf(flow).filter(
+        ({ input }) => !hiddenStarts.has(input)
+    )
     const routeKeyOf = (input: string, routeIndex: number) =>
         `${input}/${routeIndex}`
     const { controls, toggleOf } = useExpandLevels(
@@ -569,6 +595,7 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
 
 interface ConductionTableProps {
     flow: Flow
+    hiddenStarts: Set<string>
     heightCm: number
     units: Units
 }
@@ -1206,8 +1233,12 @@ const sideNames: Record<Side, string> = { left: 'Left', right: 'Right' }
 
 const dimmedOpacity = 0.25
 
-function drawnGraphOf(flow: Flow, inputSides: Record<Side, boolean>) {
-    const reached = reachedFromInputs(flow, inputSides)
+function drawnGraphOf(
+    flow: Flow,
+    inputSides: Record<Side, boolean>,
+    hiddenStarts: Set<string>
+) {
+    const reached = reachedFromInputs(flow, inputSides, hiddenStarts)
 
     const opacityOf = (id: string, unreachedOpacity: number) => {
         const onSide = (side: Side) =>
@@ -1230,18 +1261,24 @@ function drawnGraphOf(flow: Flow, inputSides: Record<Side, boolean>) {
     }
 }
 
-function reachedFromInputs(flow: Flow, inputSides: Record<Side, boolean>) {
-    if (sides.every((side) => inputSides[side])) {
+function reachedFromInputs(
+    flow: Flow,
+    inputSides: Record<Side, boolean>,
+    hiddenStarts: Set<string>
+) {
+    if (sides.every((side) => inputSides[side]) && hiddenStarts.size === 0) {
         return undefined
     }
 
     const connections = sidedConnectionsOf(flow.edges)
     const reached = new Set(
-        inputsOf(flow).flatMap((id) =>
-            sides
-                .filter((side) => inputSides[side])
-                .map((side) => `${id}-${side}`)
-        )
+        inputsOf(flow)
+            .filter((id) => !hiddenStarts.has(id))
+            .flatMap((id) =>
+                sides
+                    .filter((side) => inputSides[side])
+                    .map((side) => `${id}-${side}`)
+            )
     )
 
     let hasGrown = true

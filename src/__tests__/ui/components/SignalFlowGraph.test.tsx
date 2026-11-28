@@ -4,7 +4,7 @@ import {
     resetFakeLateralFlowGraphProps,
 } from '@neurodevs/react-connectivity-graphs/build/exports.js'
 import { test, assert } from '@neurodevs/node-tdd'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { Edge } from '@xyflow/react'
 import React from 'react'
 
@@ -157,6 +157,129 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
             },
             'Did not hide everything when both inputs were off!'
         )
+    }
+
+    @test()
+    protected static async offersEachStartingPointTurnedOn() {
+        render(<SignalFlowGraph flow={this.twoStartFlow} />)
+        this.openSettings()
+
+        const group = screen.getByRole('group', {
+            name: 'Show signals that start at',
+        })
+
+        assert.isEqualDeep(
+            [...group.querySelectorAll('label')].map((label) => [
+                label.textContent,
+                label.querySelector('input')?.checked,
+            ]),
+            [
+                ['Receptor', true],
+                ['Other receptor', true],
+            ],
+            'Did not offer each starting point turned on!'
+        )
+    }
+
+    @test()
+    protected static async hidesThePathsOfATurnedOffStartingPoint() {
+        render(<SignalFlowGraph flow={this.twoStartFlow} />)
+
+        fireEvent.click(this.startToggle('Other receptor'))
+
+        const shown = { left: 1, right: 1 }
+
+        assert.isEqualDeep(
+            {
+                nodes: this.drawnOpacities('nodes'),
+                edges: this.drawnOpacities('edges'),
+            },
+            {
+                nodes: [
+                    ['receptor', shown],
+                    ['other', { left: 0.25, right: 0.25 }],
+                    ['relay', shown],
+                ],
+                edges: [
+                    ['in', shown],
+                    ['other-in', { left: 0, right: 0 }],
+                ],
+            },
+            'Did not hide the paths of a turned off starting point!'
+        )
+    }
+
+    @test()
+    protected static async combinesStartingPointsWithSides() {
+        render(<SignalFlowGraph flow={this.twoStartFlow} />)
+
+        fireEvent.click(this.startToggle('Other receptor'))
+        fireEvent.click(this.inputToggle('Left'))
+
+        assert.isEqualDeep(
+            this.drawnOpacities('edges'),
+            [
+                ['in', { left: 0, right: 1 }],
+                ['other-in', { left: 0, right: 0 }],
+            ],
+            'Did not combine starting points with sides!'
+        )
+    }
+
+    @test()
+    protected static async leavesATurnedOffStartingPointOutOfTheEstimates() {
+        render(<SignalFlowGraph flow={this.twoStartFlow} />)
+
+        fireEvent.click(this.startToggle('Other receptor'))
+
+        assert.isEqualDeep(
+            this.estimateRows,
+            [['Receptor[6]']],
+            'Did not leave a turned off starting point out of the estimates!'
+        )
+    }
+
+    private static startToggle(label: string) {
+        this.openSettings()
+
+        return within(
+            screen.getByRole('group', { name: 'Show signals that start at' })
+        ).getByRole('checkbox', { name: label }) as HTMLInputElement
+    }
+
+    private static get twoStartFlow(): Flow {
+        const fiber = {
+            name: 'Slow',
+            isMyelinated: false,
+            minMps: 1,
+            maxMps: 2,
+        }
+
+        return {
+            nodes: [
+                { id: 'receptor', label: 'Receptor', abbreviation: 'R' },
+                { id: 'other', label: 'Other receptor', abbreviation: 'O' },
+                { id: 'relay', label: 'Relay', abbreviation: 'Re' },
+            ],
+            edges: [
+                {
+                    id: 'in',
+                    source: 'receptor',
+                    target: 'relay',
+                    side: 'ipsilateral',
+                    lengthCm: 20,
+                    fibers: [fiber],
+                },
+                {
+                    id: 'other-in',
+                    source: 'other',
+                    target: 'relay',
+                    side: 'ipsilateral',
+                    lengthCm: 20,
+                    fibers: [fiber],
+                },
+            ],
+        }
     }
 
     @test()
