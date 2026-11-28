@@ -116,16 +116,42 @@ const SignalFlowGraph: React.FC<SignalFlowGraphProps> = ({
                         </fieldset>
                         <fieldset className="signal-flow__setting">
                             <legend>Show signals that start at</legend>
-                            {inputsOf(flow).map((id) => (
-                                <label key={id} className="signal-flow__choice">
-                                    <input
-                                        type="checkbox"
-                                        checked={!hiddenStarts.has(id)}
-                                        onChange={() => toggleStart(id)}
-                                    />
-                                    {nodes.find((node) => node.id === id)
-                                        ?.label ?? id}
-                                </label>
+                            {startLinesOf(flow).map(({ site, starts }) => (
+                                <div
+                                    key={site ?? starts[0].id}
+                                    className="signal-flow__start-line"
+                                >
+                                    {site && (
+                                        <span className="signal-flow__start-site">
+                                            {site}
+                                        </span>
+                                    )}
+                                    {starts.map((start) => (
+                                        <label
+                                            key={start.id}
+                                            className="signal-flow__choice"
+                                        >
+                                            <input
+                                                type="checkbox"
+                                                aria-label={
+                                                    site
+                                                        ? `${start.siteLabel ?? start.label}, ${site}`
+                                                        : undefined
+                                                }
+                                                checked={
+                                                    !hiddenStarts.has(start.id)
+                                                }
+                                                onChange={() =>
+                                                    toggleStart(start.id)
+                                                }
+                                            />
+                                            {site
+                                                ? (start.siteLabel ??
+                                                  start.label)
+                                                : start.label}
+                                        </label>
+                                    ))}
+                                </div>
                             ))}
                         </fieldset>
                         {hasGroups && (
@@ -302,15 +328,23 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
     const startingRoutes = startingRoutesOf(flow).filter(
         ({ input }) => !hiddenStarts.has(input)
     )
-    const routeKeyOf = (input: string, routeIndex: number) =>
-        `${input}/${routeIndex}`
+    const startGroups = startGroupsOf(startingRoutes, nodes)
+    const routeKeysUnder = (parentKey: string, routes: Route[]) =>
+        routes.length > 1
+            ? routes.map((_, routeIndex) => `${parentKey}/${routeIndex}`)
+            : []
     const { controls, toggleOf } = useExpandLevels(
         [
-            startingRoutes.map(({ input }) => input),
-            startingRoutes.flatMap(({ input, routes }) =>
-                routes.length > 1
-                    ? routes.map((_, routeIndex) =>
-                          routeKeyOf(input, routeIndex)
+            startGroups.map(({ key }) => key),
+            startGroups.flatMap(({ key, stream, starts }) =>
+                stream
+                    ? starts.map(({ input }) => `${key}/${input}`)
+                    : routeKeysUnder(key, starts[0].routes)
+            ),
+            startGroups.flatMap(({ key, stream, starts }) =>
+                stream
+                    ? starts.flatMap(({ input, routes }) =>
+                          routeKeysUnder(`${key}/${input}`, routes)
                       )
                     : []
             ),
@@ -522,6 +556,55 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
             </tr>
         )
 
+    const singleRouteTotalsOf = (routes: Route[]) =>
+        routes.length === 1 ? routeTotalsOf(routes[0], heightCm) : undefined
+
+    const routesView = (routes: Route[], parentKey: string, isNested = false) =>
+        routes.flatMap((route, routeIndex) => {
+            const { shared, branches } = routePartsOf(route, heightCm)
+            const hasHeading = routes.length > 1
+            const key = `${parentKey}/${routeIndex}`
+            const routeToggle = toggleOf(key)
+            const isRouteOpen = !hasHeading || routeToggle.isOpen
+
+            return [
+                hasHeading &&
+                    headingRowView({
+                        key: `${key}-to`,
+                        className: isNested
+                            ? 'conduction__route conduction__route--nested'
+                            : 'conduction__route',
+                        toggle: routeToggle,
+                        label: routeHeadingOf(route, labelOf, abbreviationOf),
+                        totals: routeTotalsOf(route, heightCm),
+                    }),
+                ...(isRouteOpen
+                    ? [
+                          ...shared.map((row) => rowView(row, key)),
+                          ...(branches
+                              ? branches.flatMap(({ side, rows }) => [
+                                    <tr key={`${key}-${side}`}>
+                                        <th
+                                            colSpan={columnCount}
+                                            scope="colgroup"
+                                            className="conduction__side"
+                                        >
+                                            {`${sideNames[side]} side`}
+                                        </th>
+                                    </tr>,
+                                    ...rows.map((row) => rowView(row, key)),
+                                    totalView(
+                                        route,
+                                        [...shared, ...rows],
+                                        `${key}-${side}`
+                                    ),
+                                ])
+                              : [totalView(route, shared, key)]),
+                      ]
+                    : []),
+            ]
+        })
+
     return (
         <div className="conduction">
             <div className="conduction__header">
@@ -546,100 +629,56 @@ const ConductionTable: React.FC<ConductionTableProps> = ({
                         <th className="conduction__number">Arrival</th>
                     </tr>
                 </thead>
-                {startingRoutes.map(({ input, routes }) => {
-                    const startToggle = toggleOf(input)
+                {startGroups.map((group) => {
+                    const groupToggle = toggleOf(group.key)
+
+                    if (!group.stream) {
+                        const [{ input, routes }] = group.starts
+
+                        return (
+                            <tbody
+                                key={group.key}
+                                className="conduction__group"
+                            >
+                                {headingRowView({
+                                    key: 'start',
+                                    className: 'conduction__start',
+                                    toggle: groupToggle,
+                                    label: labelOf(input),
+                                    totals: singleRouteTotalsOf(routes),
+                                })}
+                                {groupToggle.isOpen &&
+                                    routesView(routes, input)}
+                            </tbody>
+                        )
+                    }
 
                     return (
-                        <tbody key={input} className="conduction__group">
+                        <tbody key={group.key} className="conduction__group">
                             {headingRowView({
-                                key: 'start',
+                                key: 'stream',
                                 className: 'conduction__start',
-                                toggle: startToggle,
-                                label: labelOf(input),
-                                totals:
-                                    routes.length === 1
-                                        ? routeTotalsOf(routes[0], heightCm)
-                                        : undefined,
+                                toggle: groupToggle,
+                                label: group.stream,
                             })}
-                            {startToggle.isOpen &&
-                                routes.flatMap((route, routeIndex) => {
-                                    const { shared, branches } = routePartsOf(
-                                        route,
-                                        heightCm
-                                    )
-                                    const hasHeading = routes.length > 1
-                                    const routeToggle = toggleOf(
-                                        routeKeyOf(input, routeIndex)
-                                    )
-                                    const isRouteOpen =
-                                        !hasHeading || routeToggle.isOpen
-                                    const key = `${routeIndex}`
+                            {groupToggle.isOpen &&
+                                group.starts.flatMap(({ input, routes }) => {
+                                    const siteKey = `${group.key}/${input}`
+                                    const siteToggle = toggleOf(siteKey)
 
                                     return [
-                                        hasHeading &&
-                                            headingRowView({
-                                                key: `${key}-to`,
-                                                className: 'conduction__route',
-                                                toggle: routeToggle,
-                                                label: routeHeadingOf(
-                                                    route,
-                                                    labelOf,
-                                                    abbreviationOf
-                                                ),
-                                                totals: routeTotalsOf(
-                                                    route,
-                                                    heightCm
-                                                ),
-                                            }),
-                                        ...(isRouteOpen
-                                            ? [
-                                                  ...shared.map((row) =>
-                                                      rowView(row, key)
-                                                  ),
-                                                  ...(branches
-                                                      ? branches.flatMap(
-                                                            ({
-                                                                side,
-                                                                rows,
-                                                            }) => [
-                                                                <tr
-                                                                    key={`${key}-${side}`}
-                                                                >
-                                                                    <th
-                                                                        colSpan={
-                                                                            columnCount
-                                                                        }
-                                                                        scope="colgroup"
-                                                                        className="conduction__side"
-                                                                    >
-                                                                        {`${sideNames[side]} side`}
-                                                                    </th>
-                                                                </tr>,
-                                                                ...rows.map(
-                                                                    (row) =>
-                                                                        rowView(
-                                                                            row,
-                                                                            key
-                                                                        )
-                                                                ),
-                                                                totalView(
-                                                                    route,
-                                                                    [
-                                                                        ...shared,
-                                                                        ...rows,
-                                                                    ],
-                                                                    `${key}-${side}`
-                                                                ),
-                                                            ]
-                                                        )
-                                                      : [
-                                                            totalView(
-                                                                route,
-                                                                shared,
-                                                                key
-                                                            ),
-                                                        ]),
-                                              ]
+                                        headingRowView({
+                                            key: siteKey,
+                                            className: 'conduction__site',
+                                            toggle: siteToggle,
+                                            label:
+                                                routes.length === 1
+                                                    ? `${abbreviationOf(input)} → ${abbreviationOf(routes[0].terminal)}`
+                                                    : abbreviationOf(input),
+                                            totals: singleRouteTotalsOf(routes),
+                                        }),
+                                        ...(siteToggle.isOpen
+                                            ? routesView(routes, siteKey, true)
                                             : []),
                                     ]
                                 })}
@@ -871,20 +910,68 @@ interface Route {
 
 function startingRoutesOf(flow: Flow) {
     return inputsOf(flow)
-        .map((input) => ({ input, routes: routesFrom(flow, input, []) }))
+        .map((input) => ({
+            input,
+            routes: routesFrom(flow, input, [], streamOf(flow, input)),
+        }))
         .filter(({ routes }) => routes.length > 0)
+}
+
+function startGroupsOf(
+    startingRoutes: { input: string; routes: Route[] }[],
+    nodes: FlowNode[]
+) {
+    const groups: StartGroup[] = []
+
+    for (const { input, routes } of startingRoutes) {
+        const node = nodes.find(({ id }) => id === input)
+        const stream = node?.site ? node.siteLabel : undefined
+        const start = { input, routes }
+        const group = stream
+            ? groups.find((each) => each.stream === stream)
+            : undefined
+
+        if (group) {
+            group.starts.push(start)
+        } else {
+            groups.push({
+                key: stream ? `stream:${stream}` : input,
+                stream,
+                starts: [start],
+            })
+        }
+    }
+
+    return groups
+}
+
+interface StartGroup {
+    key: string
+    stream?: string
+    starts: { input: string; routes: Route[] }[]
 }
 
 function hasSideLengths({ lengthCm }: Connection) {
     return typeof lengthCm === 'object'
 }
 
+function streamOf(flow: Flow, input: string) {
+    const start = flow.nodes.find(({ id }) => id === input)
+    return start?.site ? start.siteLabel : undefined
+}
+
 function routesFrom(
     flow: Flow,
     structure: string,
-    path: Connection[]
+    path: Connection[],
+    stream?: string
 ): Route[] {
-    const outgoing = flow.edges.filter(({ source }) => source === structure)
+    const outgoing = flow.edges.filter(
+        (connection) =>
+            connection.source === structure &&
+            connection.target !== structure &&
+            (connection.stream === undefined || connection.stream === stream)
+    )
     const passed = new Set([...path.map(({ source }) => source), structure])
 
     if (outgoing.length === 0) {
@@ -904,7 +991,7 @@ function routesFrom(
                       loopsBack: true,
                   },
               ]
-            : routesFrom(flow, connection.target, nextPath)
+            : routesFrom(flow, connection.target, nextPath, stream)
     })
 }
 
@@ -1081,11 +1168,17 @@ function sumOf(values: (number | undefined)[]) {
 }
 
 export interface Flow {
-    nodes: SimpleNode[]
+    nodes: FlowNode[]
     edges: Connection[]
 }
 
+export interface FlowNode extends SimpleNode {
+    site?: string
+    siteLabel?: string
+}
+
 export interface Connection extends LateralizedEdge {
+    stream?: string
     lengthCm?: number | Record<Side, number>
     lengthEvidence?: Evidence[]
     scalesWithHeight?: boolean
@@ -1382,6 +1475,25 @@ function reachedFromInputs(
     }
 
     return reached
+}
+
+function startLinesOf(flow: Flow) {
+    const lines: { site?: string; starts: FlowNode[] }[] = []
+
+    for (const id of inputsOf(flow)) {
+        const start = flow.nodes.find((node) => node.id === id)!
+        const line = start.site
+            ? lines.find(({ site }) => site === start.site)
+            : undefined
+
+        if (line) {
+            line.starts.push(start)
+        } else {
+            lines.push({ site: start.site, starts: [start] })
+        }
+    }
+
+    return lines
 }
 
 function inputsOf(flow: Flow) {

@@ -182,6 +182,85 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async putsStartingPointsAtTheSameSiteOnOneLine() {
+        render(<SignalFlowGraph flow={this.sitedStartFlow} />)
+        this.openSettings()
+
+        const group = screen.getByRole('group', {
+            name: 'Show signals that start at',
+        })
+
+        assert.isEqualDeep(
+            [...group.querySelectorAll('.signal-flow__start-line')].map(
+                (line) => [
+                    line.querySelector('.signal-flow__start-site')?.textContent,
+                    ...[...line.querySelectorAll('label')].map((label) => [
+                        label.textContent,
+                        label
+                            .querySelector('input')
+                            ?.getAttribute('aria-label'),
+                    ]),
+                ]
+            ),
+            [
+                ['Calf', ['CT', 'CT, Calf'], ['Aβ', 'Aβ, Calf']],
+                ['Cheek', ['CT', 'CT, Cheek']],
+                [undefined, ['Other receptor', null]],
+            ],
+            'Did not put starting points at the same site on one line!'
+        )
+    }
+
+    @test()
+    protected static async turnsOffOneStartingPointAtASite() {
+        render(<SignalFlowGraph flow={this.sitedStartFlow} />)
+        this.openSettings()
+
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Aβ, Calf' }))
+
+        assert.isEqualDeep(
+            this.estimateRows.map(([first]) => first),
+            ['CT[6]', 'Other receptor[3]'],
+            'Did not turn off one starting point at a site!'
+        )
+    }
+
+    private static get sitedStartFlow(): Flow {
+        const flow = this.twoStartFlow
+        const [inEdge] = flow.edges
+        const sited = (
+            id: string,
+            label: string,
+            site: string,
+            siteLabel: string
+        ) => ({
+            id,
+            label,
+            abbreviation: label,
+            site,
+            siteLabel,
+        })
+
+        return {
+            nodes: [
+                sited('ctCalf', 'CT (calf)', 'Calf', 'CT'),
+                sited('abCalf', 'Aβ (calf)', 'Calf', 'Aβ'),
+                sited('ctCheek', 'CT (cheek)', 'Cheek', 'CT'),
+                ...flow.nodes.filter(({ id }) => id !== 'receptor'),
+            ],
+            edges: [
+                ...['ctCalf', 'abCalf', 'ctCheek'].map((source) => ({
+                    ...inEdge,
+                    id: `${source}-in`,
+                    source,
+                    lengthCm: undefined,
+                })),
+                flow.edges[1],
+            ],
+        }
+    }
+
+    @test()
     protected static async hidesThePathsOfATurnedOffStartingPoint() {
         render(<SignalFlowGraph flow={this.twoStartFlow} />)
 
@@ -1346,6 +1425,206 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
         const flow = this.chainFlow
         flow.edges[1] = { ...flow.edges[1], lengthCm: { left: 60, right: 30 } }
         return flow
+    }
+
+    @test()
+    protected static async groupsSitedStartingPointsByStream() {
+        render(<SignalFlowGraph flow={this.streamFlow} />)
+
+        assert.isEqualDeep(
+            this.estimateRows,
+            [['C-tactile[6]'], ['Aβ[6]']],
+            'Did not group sited starting points by stream!'
+        )
+    }
+
+    @test()
+    protected static async totalsEachSiteOfAStream() {
+        render(<SignalFlowGraph flow={this.streamFlow} />)
+
+        fireEvent.click(this.estimateToggle('C-tactile'))
+
+        assert.isEqualDeep(
+            this.estimateRows,
+            [
+                ['C-tactile[6]'],
+                ['CL → Re[3]', '20 cm', '133 ms', ''],
+                ['CC → Re[3]', '20 cm', '133 ms', ''],
+                ['Aβ[6]'],
+            ],
+            'Did not total each site of a stream!'
+        )
+    }
+
+    @test()
+    protected static async expandsASiteToItsConnections() {
+        render(<SignalFlowGraph flow={this.streamFlow} />)
+        fireEvent.click(this.estimateToggle('C-tactile'))
+
+        fireEvent.click(this.estimateToggle('CC → Re'))
+
+        assert.isEqualDeep(
+            this.estimateRows.map(([first]) => first),
+            [
+                'C-tactile[6]',
+                'CL → Re[3]',
+                'CC → Re[6]',
+                'CC → Re',
+                'Total[3]',
+                'Aβ[6]',
+            ],
+            'Did not expand a site to its connections!'
+        )
+    }
+
+    @test()
+    protected static async namesASiteWithSeveralRoutesByItsStart() {
+        const flow = this.streamFlow
+        flow.nodes.push({ id: 'cortex', label: 'Cortex', abbreviation: 'Cx' })
+        flow.edges.push({
+            ...flow.edges[0],
+            id: 'ctCalf-cortex',
+            target: 'cortex',
+        })
+        render(<SignalFlowGraph flow={flow} />)
+
+        fireEvent.click(this.estimateToggle('C-tactile'))
+
+        assert.isEqualDeep(
+            this.estimateRows.map(([first]) => first),
+            ['C-tactile[6]', 'CL[6]', 'CC → Re[3]', 'Aβ[6]'],
+            'Did not name a site with several routes by its start!'
+        )
+    }
+
+    @test()
+    protected static async expandsStreamsSitesAndConnectionsOneLevelAtATime() {
+        render(<SignalFlowGraph flow={this.streamFlow} />)
+        const expandLevel = screen.getByRole('button', {
+            name: 'Expand one level',
+        })
+        const counts = [this.estimateRows.length]
+
+        fireEvent.click(expandLevel)
+        counts.push(this.estimateRows.length)
+        fireEvent.click(expandLevel)
+        counts.push(this.estimateRows.length)
+
+        assert.isEqualDeep(
+            counts,
+            [2, 5, 11],
+            'Did not expand streams, sites and connections one level at a time!'
+        )
+    }
+
+    @test()
+    protected static async followsOnlyItsOwnStreamThroughASharedStructure() {
+        const fiber = {
+            name: 'Fiber',
+            isMyelinated: true,
+            minMps: 1,
+            maxMps: 1,
+        }
+        const connection = (
+            source: string,
+            target: string,
+            stream?: string
+        ): Flow['edges'][number] => ({
+            id: `${source}-${target}`,
+            source,
+            target,
+            side: 'ipsilateral',
+            lengthCm: 10,
+            fibers: [fiber],
+            ...(stream ? { stream } : {}),
+        })
+        const node = (id: string, abbreviation: string) => ({
+            id,
+            label: abbreviation,
+            abbreviation,
+        })
+        render(
+            <SignalFlowGraph
+                flow={{
+                    nodes: [
+                        {
+                            ...node('ct', 'CT'),
+                            site: 'Calf',
+                            siteLabel: 'C-tactile',
+                        },
+                        { ...node('ab', 'AB'), site: 'Calf', siteLabel: 'Aβ' },
+                        node('drg', 'DRG'),
+                        node('lamina', 'La'),
+                        node('dcn', 'Dc'),
+                    ],
+                    edges: [
+                        connection('ct', 'drg', 'C-tactile'),
+                        connection('ab', 'drg', 'Aβ'),
+                        connection('drg', 'lamina', 'C-tactile'),
+                        connection('drg', 'dcn', 'Aβ'),
+                    ],
+                }}
+            />
+        )
+
+        fireEvent.click(this.estimateToggle('C-tactile'))
+        fireEvent.click(this.estimateToggle('Aβ'))
+
+        assert.isEqualDeep(
+            this.estimateRows.map(([first]) => first),
+            ['C-tactile[6]', 'CT → La[3]', 'Aβ[6]', 'AB → Dc[3]'],
+            'Did not follow only its own stream through a shared structure!'
+        )
+    }
+
+    @test()
+    protected static async leavesCrossingsToTheSameStructureOutOfRoutes() {
+        const flow = this.chainFlow
+        flow.edges.push({
+            ...flow.edges[1],
+            id: 'relay-across',
+            source: 'relay',
+            target: 'relay',
+        })
+        this.renderExpanded(<SignalFlowGraph flow={flow} />)
+
+        assert.isEqualDeep(
+            this.estimateRows.map(([first]) => first),
+            ['Receptor[6]', 'R → Re', 'Re → Cx crosses midline', 'Total[3]'],
+            'Did not leave crossings to the same structure out of routes!'
+        )
+    }
+
+    private static get streamFlow(): Flow {
+        const fiber = {
+            name: 'Slow',
+            isMyelinated: false,
+            minMps: 1,
+            maxMps: 2,
+        }
+        const start = (
+            id: string,
+            abbreviation: string,
+            site: string,
+            siteLabel: string
+        ) => ({ id, label: abbreviation, abbreviation, site, siteLabel })
+
+        return {
+            nodes: [
+                start('ctCalf', 'CL', 'Calf', 'C-tactile'),
+                start('abCalf', 'AL', 'Calf', 'Aβ'),
+                start('ctCheek', 'CC', 'Cheek', 'C-tactile'),
+                { id: 'relay', label: 'Relay', abbreviation: 'Re' },
+            ],
+            edges: ['ctCalf', 'abCalf', 'ctCheek'].map((source) => ({
+                id: `${source}-relay`,
+                source,
+                target: 'relay',
+                side: 'ipsilateral' as const,
+                lengthCm: 20,
+                fibers: [fiber],
+            })),
+        }
     }
 
     private static get branchingFlow(): Flow {

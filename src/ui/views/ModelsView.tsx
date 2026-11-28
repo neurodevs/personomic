@@ -158,11 +158,13 @@ function flowFrom(contents: unknown): Flow {
             .filter(({ id, label, abbreviation }) =>
                 [id, label, abbreviation].every(isText)
             )
-            .map(({ id, label, abbreviation, group }) => ({
+            .map(({ id, label, abbreviation, group, site, siteLabel }) => ({
                 id: id as string,
                 label: label as string,
                 abbreviation: abbreviation as string,
                 ...(isText(group) ? { group } : {}),
+                ...(isText(site) ? { site } : {}),
+                ...(isText(siteLabel) ? { siteLabel } : {}),
             })),
         edges: arrayOf(edges).filter(isPlainObject).flatMap(connectionsFrom),
     }
@@ -178,6 +180,7 @@ function connectionsFrom(contents: Record<string, unknown>): Connection[] {
         lengthEvidence,
         scalesWithHeight,
         fibers,
+        stream,
     } = contents
 
     if (![id, source, target].every(isText) || !isSide(side)) {
@@ -190,6 +193,7 @@ function connectionsFrom(contents: Record<string, unknown>): Connection[] {
             source: source as string,
             target: target as string,
             side,
+            ...(isText(stream) ? { stream } : {}),
             ...(isLength(lengthCm) ? { lengthCm } : {}),
             ...(Array.isArray(lengthEvidence)
                 ? { lengthEvidence: evidenceFrom(lengthEvidence) }

@@ -3443,3 +3443,33 @@ input.event-markers__name,
 .conduction__side-total {
   display: block;
 }
+
+.signal-flow__start-line {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.signal-flow__start-site {
+  min-width: 4.5rem;
+  color: var(--text-muted);
+}
+
+.conduction__site {
+  padding: 10px 12px 4px 20px;
+  border-top: 1px solid var(--border);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+}
+
+.conduction__site .conduction__toggle {
+  padding-left: 16px;
+}
+
+.conduction__route--nested .conduction__toggle {
+  padding-left: 32px;
+}

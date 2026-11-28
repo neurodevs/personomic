@@ -146,6 +146,37 @@ export default class ModelsViewTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async readsConnectionStreams() {
+        const flow = this.flow
+        const streamed = {
+            ...flow,
+            edges: flow.edges.map((edge) => ({ ...edge, stream: 'Aβ' })),
+        }
+        this.receiveFlow(streamed)
+
+        assert.isEqualDeep(
+            this.latestModel.flow,
+            streamed,
+            'Did not read connection streams!'
+        )
+    }
+
+    @test()
+    protected static async skipsConnectionStreamsItCannotRead() {
+        const flow = this.flow
+        this.receiveFlow({
+            ...flow,
+            edges: flow.edges.map((edge) => ({ ...edge, stream: 4 })),
+        })
+
+        assert.isEqualDeep(
+            this.latestModel.flow,
+            flow,
+            'Did not skip connection streams it could not read!'
+        )
+    }
+
+    @test()
     protected static async readsStructureGroups() {
         const flow = this.flow
         const grouped = {
@@ -158,6 +189,45 @@ export default class ModelsViewTest extends AbstractPackageTest {
             this.latestModel.flow,
             grouped,
             'Did not read structure groups!'
+        )
+    }
+
+    @test()
+    protected static async readsStartingSites() {
+        const flow = this.flow
+        const sited = {
+            ...flow,
+            nodes: flow.nodes.map((node) => ({
+                ...node,
+                site: 'Forearm',
+                siteLabel: 'CT',
+            })),
+        }
+        this.receiveFlow(sited)
+
+        assert.isEqualDeep(
+            this.latestModel.flow,
+            sited,
+            'Did not read starting sites!'
+        )
+    }
+
+    @test()
+    protected static async skipsStartingSitesItCannotRead() {
+        const flow = this.flow
+        this.receiveFlow({
+            ...flow,
+            nodes: flow.nodes.map((node) => ({
+                ...node,
+                site: 3,
+                siteLabel: ['CT'],
+            })),
+        })
+
+        assert.isEqualDeep(
+            this.latestModel.flow,
+            flow,
+            'Did not skip starting sites it could not read!'
         )
     }
 
