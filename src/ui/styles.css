@@ -3015,7 +3015,9 @@ input.event-markers__name,
 
 .signal-flow {
   position: relative;
-  height: 760px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
   padding: 8px;
   border: 1px solid var(--border-strong);
   border-radius: 20px;
@@ -3046,11 +3048,16 @@ input.event-markers__name,
   outline: none;
 }
 
+.signal-flow .lateral-flow-graph,
 .signal-flow__settings {
-  position: absolute;
-  top: 44px;
-  right: 12px;
+  grid-area: 1 / 1;
+}
+
+.signal-flow__settings {
+  position: relative;
   z-index: 3;
+  justify-self: end;
+  margin: 36px 4px 4px 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -3195,12 +3202,6 @@ input.event-markers__name,
 
 .signal-flow .react-flow__attribution {
   background: transparent;
-}
-
-@media (max-width: 640px) {
-  .signal-flow {
-    height: 480px;
-  }
 }
 
 .conduction {

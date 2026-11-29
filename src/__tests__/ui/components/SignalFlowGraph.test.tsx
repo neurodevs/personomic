@@ -57,12 +57,12 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
     }
 
     @test()
-    protected static async leavesRoomAroundTheGraphForFullNames() {
+    protected static async leavesTheSizeOfTheGraphToItsLayout() {
         render(<SignalFlowGraph flow={this.flow} />)
 
-        assert.isTrue(
-            (lastFakeLateralFlowGraphProps?.viewPadding ?? 0) >= 0.5,
-            'Did not leave room around the graph for full names!'
+        assert.isFalse(
+            'viewPadding' in (lastFakeLateralFlowGraphProps ?? {}),
+            'Did not leave the size of the graph to its layout!'
         )
     }
 

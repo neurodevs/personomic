@@ -217,7 +217,6 @@ const SignalFlowGraph: React.FC<SignalFlowGraphProps> = ({
                 <LateralFlowGraphComponent
                     nodes={drawn.nodes}
                     edges={drawn.edges}
-                    viewPadding={roomForFullNames}
                     showsGroups={showsGroups}
                     onEdgeMouseEnter={showHoveredConnection}
                     onEdgeMouseLeave={() => setHovered(undefined)}
@@ -1677,8 +1676,6 @@ const sideTexts: Record<LateralizedEdge['side'], string> = {
     contralateral: 'crosses midline',
     bilateral: 'both sides',
 }
-
-const roomForFullNames = 1
 
 type Side = 'left' | 'right'
 
