@@ -335,41 +335,29 @@ export default class ModelsViewTest extends AbstractPackageTest {
     }
 
     @test()
-    protected static async offersToAddOrRemoveEveryFlowOfTheChosenSubsection() {
+    protected static async offersToAddOrRemoveEveryFlowOnceOneIsChosen() {
         this.renderWithSplitTemplate()
 
         this.chooseFlow('Slow touch')
 
         assert.isEqualDeep(
             this.addAndRemoveNames,
-            ['Remove Slow touch', 'Add Fast touch'],
-            'Did not offer to add or remove every flow of the subsection!'
+            ['Add Demo pathway', 'Remove Slow touch', 'Add Fast touch'],
+            'Did not offer to add or remove every flow once one is chosen!'
         )
     }
 
     @test()
-    protected static async offersNoAddOrRemoveButtonsForATemplateWithoutFlows() {
-        this.renderWithSplitTemplate()
+    protected static async offersNoAddOrRemoveButtonsForALoneFlow() {
+        this.render()
+        this.receiveTemplates([this.templateFiles[0]])
 
         this.chooseFlow('Demo pathway')
 
         assert.isEqualDeep(
             this.addAndRemoveNames,
             [],
-            'Offered add or remove buttons for a template without flows!'
-        )
-    }
-
-    @test()
-    protected static async offersNoAddOrRemoveButtonsInASubsectionOfOneFlow() {
-        this.renderWithSplitTemplate([{ name: 'Slow touch', stream: 'Slow' }])
-
-        this.chooseFlow('Slow touch')
-
-        assert.isEqualDeep(
-            this.addAndRemoveNames,
-            [],
-            'Offered add or remove buttons in a subsection of one flow!'
+            'Offered add or remove buttons for a lone flow!'
         )
     }
 
@@ -446,7 +434,10 @@ export default class ModelsViewTest extends AbstractPackageTest {
 
         assert.isEqualDeep(
             [this.shownFlowNames, this.addAndRemoveNames],
-            [['Fast touch'], ['Add Slow touch', 'Remove Fast touch']],
+            [
+                ['Fast touch'],
+                ['Add Demo pathway', 'Add Slow touch', 'Remove Fast touch'],
+            ],
             'Did not remember the shown flows in the model!'
         )
     }
@@ -624,15 +615,161 @@ export default class ModelsViewTest extends AbstractPackageTest {
     }
 
     @test()
-    protected static async offersToCombineTemplatesOfASection() {
-        this.renderSections()
+    protected static async combinesFlowsOfDifferentSections() {
+        this.renderWithSplitTemplate()
+
+        this.chooseFlow('Fast touch')
+        this.chooseFlow('Add Demo pathway')
+
+        assert.isEqualDeep(
+            [this.latestModel.flow.edges, this.shownFlowNames],
+            [
+                [...this.flow.edges, ...this.onlyStream('Fast').edges],
+                ['Demo pathway', 'Fast touch'],
+            ],
+            'Did not combine flows of different sections!'
+        )
+    }
+
+    @test()
+    protected static async keepsEachCombinedFlowApart() {
+        this.renderWithSplitTemplate()
+
+        this.chooseFlow('Fast touch')
+        this.chooseFlow('Add Demo pathway')
+
+        assert.isEqualDeep(
+            this.latestModel.flow.parts,
+            [this.flow, this.onlyStream('Fast')],
+            'Did not keep each combined flow apart!'
+        )
+    }
+
+    @test()
+    protected static async ordersAndGroupsCombinedStructuresByLevel() {
+        const leveled = (structures: [string, string, string?][]) => ({
+            nodes: structures.map(([id, group, level]) => ({
+                id,
+                label: id,
+                abbreviation: id,
+                group,
+                ...(level ? { level } : {}),
+            })),
+            edges: [],
+        })
+        this.renderSections(
+            leveled([
+                ['m1', 'H1', 'Cingulate, prefrontal & motor cortex'],
+                ['sp5c', 'Inputs', 'Spinal & brainstem relays'],
+                ['toes', 'Outputs', 'Muscles'],
+            ])
+        )
+
+        this.chooseFlow('Cold')
+        this.chooseFlow('Add Demo pathway')
+
+        assert.isEqualDeep(
+            this.latestModel.flow.nodes.map(({ id, group }) => [id, group]),
+            [
+                ['toes', 'Muscles'],
+                ['sp5c', 'Spinal & brainstem relays'],
+                ['m1', 'Cingulate, prefrontal & motor cortex'],
+                ['skin', undefined],
+                ['cord', undefined],
+            ],
+            'Did not order and group combined structures by level!'
+        )
+    }
+
+    @test()
+    protected static async keepsTheGroupsOfALoneFlow() {
+        const flow = this.chainOf([['nose', 'Nose']])
+        this.renderSections({
+            ...flow,
+            nodes: flow.nodes.map((node) => ({ ...node, level: 'Muscles' })),
+        })
 
         this.chooseFlow('Cold')
 
         assert.isEqualDeep(
-            this.addAndRemoveNames,
-            ['Add Tilt', 'Remove Cold'],
-            'Did not offer to combine templates of a section!'
+            this.latestModel.flow.nodes.map(({ group }) => group),
+            ['Nose'],
+            'Did not keep the groups of a lone flow!'
+        )
+    }
+
+    @test()
+    protected static async drawsAStructureOnceWhenItsGroupsDiffer() {
+        this.renderSections(this.chainOf([['idd', 'Integration']]))
+
+        this.chooseFlow('Cold')
+        this.chooseFlow('Add Tilt')
+
+        assert.isEqual(
+            this.latestModel.flow.nodes.filter(({ id }) => id === 'idd').length,
+            1,
+            'Did not draw a structure once when its groups differ!'
+        )
+    }
+
+    @test()
+    protected static async readsSeveralStreamsOfAConnection() {
+        const flow = this.flow
+        const streamed = {
+            ...flow,
+            edges: flow.edges.map((edge) => ({ ...edge, stream: ['A', 'B'] })),
+        }
+        this.receiveFlow(streamed)
+
+        assert.isEqualDeep(
+            this.latestModel.flow,
+            streamed,
+            'Did not read several streams of a connection!'
+        )
+    }
+
+    @test()
+    protected static async skipsSeveralStreamsItCannotRead() {
+        const flow = this.flow
+        this.receiveFlow({
+            ...flow,
+            edges: flow.edges.map((edge) => ({ ...edge, stream: ['A', 4] })),
+        })
+
+        assert.isEqualDeep(
+            this.latestModel.flow,
+            flow,
+            'Did not skip several streams it could not read!'
+        )
+    }
+
+    @test()
+    protected static async showsConnectionsOfSeveralStreamsInEachOfTheirFlows() {
+        const flow = this.splitFlow
+        const shared = {
+            ...flow.edges[0],
+            id: 'shared',
+            stream: ['Slow', 'Fast'],
+        }
+        this.render()
+        this.receiveTemplates([
+            {
+                fileName: 'touch.json',
+                template: {
+                    schemaVersion: 1,
+                    name: 'Touch',
+                    flow: { ...flow, edges: [...flow.edges, shared] },
+                    flows: [{ name: 'Fast touch', stream: 'Fast' }],
+                },
+            },
+        ])
+
+        this.chooseFlow('Fast touch')
+
+        assert.isEqualDeep(
+            this.latestModel.flow.edges.map(({ id }) => id),
+            ['fast-ganglion', 'shared'],
+            'Did not show connections of several streams in their flows!'
         )
     }
 
@@ -674,8 +811,8 @@ export default class ModelsViewTest extends AbstractPackageTest {
         this.chooseFlow('Add Tilt')
 
         assert.isEqualDeep(
-            this.latestModel.flow,
-            this.tiltFlow,
+            [this.latestModel.flow.nodes, this.latestModel.flow.edges],
+            [this.tiltFlow.nodes, this.tiltFlow.edges],
             'Did not draw what is shared in a section once!'
         )
     }
@@ -720,7 +857,7 @@ export default class ModelsViewTest extends AbstractPackageTest {
     }
 
     private static renderSections(
-        coldFlow = this.coldFlow,
+        coldFlow: unknown = this.coldFlow,
         section: unknown = 'Senses'
     ) {
         const file = (name: string, flow: unknown) => ({

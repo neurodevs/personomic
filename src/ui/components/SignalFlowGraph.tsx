@@ -1205,12 +1205,27 @@ interface Route {
 }
 
 function startingRoutesOf(flow: Flow) {
-    return inputsOf(flow)
+    return startsOf(flow)
         .map((input) => ({
             input,
-            routes: routesFrom(flow, input, [], streamOf(flow, input)),
+            routes: withoutRepeatedRoutes(
+                partsStartingAt(input, flow).flatMap((part) =>
+                    routesFrom(part, input, [], streamOf(part, input))
+                )
+            ),
         }))
         .filter(({ routes }) => routes.length > 0)
+}
+
+function withoutRepeatedRoutes(routes: Route[]) {
+    const keyOf = ({ connections }: Route) =>
+        connections.map(({ id }) => id).join(' ')
+
+    return [
+        ...new Map(
+            routes.map((route) => [keyOf(route), route] as const)
+        ).values(),
+    ]
 }
 
 function startGroupsOf(
@@ -1466,15 +1481,16 @@ function sumOf(values: (number | undefined)[]) {
 export interface Flow {
     nodes: FlowNode[]
     edges: Connection[]
+    parts?: Flow[]
 }
 
 export interface FlowNode extends SimpleNode {
+    level?: string
     site?: string
     siteLabel?: string
 }
 
 export interface Connection extends LateralizedEdge {
-    stream?: string
     lengthCm?: number | Record<Side, number>
     lengthEvidence?: Evidence[]
     scalesWithHeight?: boolean
@@ -1783,7 +1799,7 @@ function drawnGraphOf(
     if (!reached) {
         return {
             nodes: flow.nodes,
-            edges: flow.edges.map(drawnEdgeOf),
+            edges: flow.edges.map((edge) => drawnEdgeOf(edge, flow)),
         }
     }
 
@@ -1799,7 +1815,7 @@ function drawnGraphOf(
         edges: flow.edges
             .filter(({ id }) => isOnAnySide(id, connections))
             .map((edge) => ({
-                ...drawnEdgeOf(edge),
+                ...drawnEdgeOf(edge, flow),
                 opacity: opacityOf(edge.id, connections, 0),
             })),
     }
@@ -1816,7 +1832,14 @@ function opacityOf(id: string, reached: Set<string>, unreachedOpacity: number) {
     return { left: onSide('left'), right: onSide('right') }
 }
 
-function drawnEdgeOf({ id, source, target, side, stream }: Connection) {
+function drawnEdgeOf(connection: Connection, { parts }: Flow) {
+    const { id, source, target, side } = connection
+    const stream = parts
+        ? parts.flatMap((part, index) =>
+              streamsWithin(part, id).map((each) => `${index} ${each}`)
+          )
+        : connection.stream
+
     return {
         id,
         source,
@@ -1824,6 +1847,19 @@ function drawnEdgeOf({ id, source, target, side, stream }: Connection) {
         side,
         ...(stream === undefined ? {} : { stream }),
     }
+}
+
+function streamsWithin({ edges }: Flow, id: string) {
+    const connection = edges.find((edge) => edge.id === id)
+
+    if (!connection) {
+        return []
+    }
+
+    const { stream } = connection
+    const everyStream = new Set(edges.flatMap((edge) => edge.stream ?? ''))
+
+    return stream === undefined ? [...everyStream] : [stream].flat()
 }
 
 function reachedFromInputs(
@@ -1838,11 +1874,13 @@ function reachedFromInputs(
     const structures = new Set<string>()
     const connections = new Set<string>()
 
-    for (const input of inputsOf(flow)) {
-        if (!hiddenStarts.has(input)) {
-            const reached = reachedFromInput(flow, input, inputSides)
-            reached.structures.forEach((id) => structures.add(id))
-            reached.connections.forEach((id) => connections.add(id))
+    for (const part of partsOf(flow)) {
+        for (const input of inputsOf(part)) {
+            if (!hiddenStarts.has(input)) {
+                const reached = reachedFromInput(part, input, inputSides)
+                reached.structures.forEach((id) => structures.add(id))
+                reached.connections.forEach((id) => connections.add(id))
+            }
         }
     }
 
@@ -1878,13 +1916,17 @@ function reachedFromInput(
 }
 
 function carriesStream(connection: Connection, stream?: string) {
-    return connection.stream === undefined || connection.stream === stream
+    return (
+        connection.stream === undefined ||
+        stream === undefined ||
+        [connection.stream].flat().includes(stream)
+    )
 }
 
 function startLinesOf(flow: Flow) {
     const lines: { site?: string; starts: FlowNode[] }[] = []
 
-    for (const id of inputsOf(flow)) {
+    for (const id of startsOf(flow)) {
         const start = flow.nodes.find((node) => node.id === id)!
         const line = start.site
             ? lines.find(({ site }) => site === start.site)
@@ -1901,10 +1943,28 @@ function startLinesOf(flow: Flow) {
 }
 
 function withoutReciprocals(flow: Flow): Flow {
+    if (!flow.parts) {
+        return oneWayFlowOf(flow, flow.edges)
+    }
+
+    const parts = flow.parts.map((part) => oneWayFlowOf(part, flow.edges))
+    const edges = parts.flatMap((part) => part.edges)
+    const nodeIds = parts.flatMap(({ nodes }) => nodes.map(({ id }) => id))
+
+    return {
+        nodes: flow.nodes.filter(({ id }) => nodeIds.includes(id)),
+        edges: flow.edges.flatMap(
+            ({ id }) => edges.find((edge) => edge.id === id) ?? []
+        ),
+        parts,
+    }
+}
+
+function oneWayFlowOf(flow: Flow, connections: Connection[]): Flow {
     const oneWay = {
         ...flow,
         edges: flow.edges.flatMap((connection) => {
-            const side = oneWaySideOf(connection, flow.edges)
+            const side = oneWaySideOf(connection, connections)
             return side ? [{ ...connection, side }] : []
         }),
     }
@@ -1949,6 +2009,20 @@ function structuresReachedFrom(starts: string[], flow: Flow) {
             ...reachedFromInput(flow, start, bothSides).structures,
         ])
     )
+}
+
+function partsOf(flow: Flow) {
+    return flow.parts ?? [flow]
+}
+
+function startsOf(flow: Flow) {
+    const starts = new Set(partsOf(flow).flatMap(inputsOf))
+
+    return flow.nodes.map(({ id }) => id).filter((id) => starts.has(id))
+}
+
+function partsStartingAt(input: string, flow: Flow) {
+    return partsOf(flow).filter((part) => inputsOf(part).includes(input))
 }
 
 function inputsOf(flow: Flow) {

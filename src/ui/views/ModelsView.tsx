@@ -40,8 +40,14 @@ const ModelsView: React.FC<ModelsViewProps> = ({ model, onModelChange }) => {
         )
     }, [])
 
-    const showFlows = ({ flowOf }: FlowSection, keys: string[]) =>
-        onModelChange({ ...model, flow: flowOf(keys), shownFlowKeys: keys })
+    const showFlows = (keys: string[]) =>
+        onModelChange({
+            ...model,
+            flow: combineFlows(
+                (sections ?? []).flatMap(({ flowsOf }) => flowsOf(keys))
+            ),
+            shownFlowKeys: keys,
+        })
 
     return (
         <div className="models">
@@ -133,10 +139,11 @@ const FlowMenu: React.FC<FlowMenuProps> = ({ sections, shownKeys, onShow }) => {
         }
     }, [isOpen])
 
-    const shownNames = sections
-        .flatMap(({ choices }) => choices)
+    const choices = sections.flatMap((section) => section.choices)
+    const shownNames = choices
         .filter(({ key }) => shownKeys.includes(key))
         .map(({ name }) => name)
+    const canCombine = choices.length > 1 && shownNames.length > 0
     const label =
         shownNames.length > 1
             ? 'Multiple selected'
@@ -167,7 +174,8 @@ const FlowMenu: React.FC<FlowMenuProps> = ({ sections, shownKeys, onShow }) => {
                             key={section.key}
                             section={section}
                             shownKeys={shownKeys}
-                            onShow={(keys) => onShow(section, keys)}
+                            canCombine={canCombine}
+                            onShow={onShow}
                         />
                     ))}
                 </div>
@@ -179,24 +187,20 @@ const FlowMenu: React.FC<FlowMenuProps> = ({ sections, shownKeys, onShow }) => {
 interface FlowMenuProps {
     sections: FlowSection[]
     shownKeys: string[]
-    onShow: (section: FlowSection, keys: string[]) => void
+    onShow: (keys: string[]) => void
 }
 
 const FlowSectionChoices: React.FC<FlowSectionChoicesProps> = ({
     section,
     shownKeys,
+    canCombine,
     onShow,
 }) => {
     const { name, choices } = section
     const headingId = useId()
 
-    const shownHere = choices
-        .map(({ key }) => key)
-        .filter((key) => shownKeys.includes(key))
-    const canCombine = choices.length > 1 && shownHere.length > 0
-
     const rows = choices.map((choice) => {
-        const isShown = shownHere.includes(choice.key)
+        const isShown = shownKeys.includes(choice.key)
 
         return (
             <div key={choice.key} className="models__flow">
@@ -216,10 +220,10 @@ const FlowSectionChoices: React.FC<FlowSectionChoicesProps> = ({
                         onClick={() =>
                             onShow(
                                 isShown
-                                    ? shownHere.filter(
+                                    ? shownKeys.filter(
                                           (key) => key !== choice.key
                                       )
-                                    : [...shownHere, choice.key]
+                                    : [...shownKeys, choice.key]
                             )
                         }
                     >
@@ -249,6 +253,7 @@ const FlowSectionChoices: React.FC<FlowSectionChoicesProps> = ({
 interface FlowSectionChoicesProps {
     section: FlowSection
     shownKeys: string[]
+    canCombine: boolean
     onShow: (keys: string[]) => void
 }
 
@@ -275,7 +280,7 @@ interface FlowSection {
     key: string
     name?: string
     choices: FlowChoice[]
-    flowOf: (shownKeys: string[]) => Flow
+    flowsOf: (shownKeys: string[]) => Flow[]
 }
 
 interface FlowTemplate {
@@ -332,37 +337,61 @@ function sectionsFrom(templates: FlowTemplate[]): FlowSection[] {
             key,
             name: members[0].section,
             choices: members.flatMap(({ choices }) => choices),
-            flowOf: (shownKeys) =>
+            flowsOf: (shownKeys) =>
                 members
                     .filter(({ choices }) =>
                         choices.some((choice) => shownKeys.includes(choice.key))
                     )
-                    .map(({ flowOf }) => flowOf(shownKeys))
-                    .reduce(combineFlows, { nodes: [], edges: [] }),
+                    .map(({ flowOf }) => flowOf(shownKeys)),
         }
     })
 }
 
-function combineFlows(first: Flow, second: Flow): Flow {
-    if (first.nodes.length === 0) {
-        return second
+function combineFlows(flows: Flow[]): Flow {
+    if (flows.length === 1) {
+        return flows[0]
     }
 
-    const nodes = withoutRepeats([...first.nodes, ...second.nodes])
-    const groups = mergeOrders(groupsOf(first), groupsOf(second))
+    const leveled = flows.map(({ nodes }) =>
+        nodes.map(({ level, group, ...node }) => ({
+            ...node,
+            group: level ?? group,
+        }))
+    )
+    const nodes = withoutRepeats(leveled.flat())
+    const groupOf = new Map(nodes.map(({ id, group }) => [id, group]))
+    const groups = leveled
+        .map((each) => [...new Set(each.map(({ group }) => group))])
+        .reduce<(string | undefined)[]>(mergeOrders, levels)
+    const order = groups.flatMap((group) =>
+        leveled
+            .map((each) =>
+                each
+                    .map(({ id }) => id)
+                    .filter((id) => groupOf.get(id) === group)
+            )
+            .reduce<string[]>(mergeOrders, [])
+    )
 
     return {
-        nodes: groups.flatMap((group) =>
-            mergeOrders(idsIn(group, first), idsIn(group, second)).flatMap(
-                (id) =>
-                    nodes.filter(
-                        (node) => node.id === id && node.group === group
-                    )
-            )
-        ),
-        edges: withoutRepeats([...first.edges, ...second.edges]),
+        nodes: order.map((id) => nodes.find((node) => node.id === id)!),
+        edges: withoutRepeats(flows.flatMap(({ edges }) => edges)),
+        ...(flows.length > 1 ? { parts: flows } : {}),
     }
 }
+
+const levels = [
+    'Muscles',
+    'Peripheral receptors',
+    'Peripheral ganglia',
+    'Motor neurons',
+    'Spinal & brainstem relays',
+    'Thalamus',
+    'Basal ganglia & amygdala',
+    'Sensory cortex',
+    'Insular cortex',
+    'Cingulate, prefrontal & motor cortex',
+]
 
 function mergeOrders<Item>(first: Item[], second: Item[]) {
     return second.reduceRight<Item[]>((merged, item, index) => {
@@ -377,14 +406,6 @@ function mergeOrders<Item>(first: Item[], second: Item[]) {
     }, first)
 }
 
-function groupsOf({ nodes }: Flow) {
-    return [...new Set(nodes.map(({ group }) => group))]
-}
-
-function idsIn(group: string | undefined, { nodes }: Flow) {
-    return nodes.filter((node) => node.group === group).map(({ id }) => id)
-}
-
 function withoutRepeats<Item extends { id: string }>(items: Item[]) {
     return items.filter(
         ({ id }, index) => items.findIndex((item) => item.id === id) === index
@@ -397,15 +418,15 @@ function partsFrom(contents: unknown, { edges }: Flow, fileName: string) {
         .flatMap(({ name, stream }, index) =>
             isText(name) &&
             isText(stream) &&
-            edges.some((edge) => edge.stream === stream)
+            edges.some((edge) => streamsOf(edge).includes(stream))
                 ? [{ key: `${fileName}/${index}`, name, stream }]
                 : []
         )
 }
 
 function onlyStreams(streams: string[], { nodes, edges }: Flow): Flow {
-    const kept = edges.filter(
-        ({ stream }) => stream !== undefined && streams.includes(stream)
+    const kept = edges.filter((edge) =>
+        streamsOf(edge).some((stream) => streams.includes(stream))
     )
     const connectedIds = new Set(
         kept.flatMap(({ source, target }) => [source, target])
@@ -417,6 +438,10 @@ function onlyStreams(streams: string[], { nodes, edges }: Flow): Flow {
     }
 }
 
+function streamsOf({ stream }: Connection) {
+    return stream === undefined ? [] : [stream].flat()
+}
+
 function flowFrom(contents: unknown): Flow {
     const { nodes, edges } = isPlainObject(contents) ? contents : {}
 
@@ -426,14 +451,25 @@ function flowFrom(contents: unknown): Flow {
             .filter(({ id, label, abbreviation }) =>
                 [id, label, abbreviation].every(isText)
             )
-            .map(({ id, label, abbreviation, group, site, siteLabel }) => ({
-                id: id as string,
-                label: label as string,
-                abbreviation: abbreviation as string,
-                ...(isText(group) ? { group } : {}),
-                ...(isText(site) ? { site } : {}),
-                ...(isText(siteLabel) ? { siteLabel } : {}),
-            })),
+            .map(
+                ({
+                    id,
+                    label,
+                    abbreviation,
+                    group,
+                    level,
+                    site,
+                    siteLabel,
+                }) => ({
+                    id: id as string,
+                    label: label as string,
+                    abbreviation: abbreviation as string,
+                    ...(isText(group) ? { group } : {}),
+                    ...(isText(level) ? { level } : {}),
+                    ...(isText(site) ? { site } : {}),
+                    ...(isText(siteLabel) ? { siteLabel } : {}),
+                })
+            ),
         edges: arrayOf(edges).filter(isPlainObject).flatMap(connectionsFrom),
     }
 }
@@ -461,7 +497,7 @@ function connectionsFrom(contents: Record<string, unknown>): Connection[] {
             source: source as string,
             target: target as string,
             side,
-            ...(isText(stream) ? { stream } : {}),
+            ...(isStream(stream) ? { stream } : {}),
             ...(isLength(lengthCm) ? { lengthCm } : {}),
             ...(Array.isArray(lengthEvidence)
                 ? { lengthEvidence: evidenceFrom(lengthEvidence) }
@@ -547,6 +583,10 @@ function isSide(value: unknown): value is Connection['side'] {
         value === 'contralateral' ||
         value === 'bilateral'
     )
+}
+
+function isStream(value: unknown): value is Connection['stream'] {
+    return isText(value) || (Array.isArray(value) && value.every(isText))
 }
 
 function isText(value: unknown): value is string {

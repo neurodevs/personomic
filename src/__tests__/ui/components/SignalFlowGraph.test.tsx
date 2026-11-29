@@ -38,8 +38,8 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
 
         assert.isEqualDeep(
             {
-                nodes: lastFakeLateralFlowGraphProps?.nodes,
-                edges: lastFakeLateralFlowGraphProps?.edges,
+                nodes: lastFakeLateralFlowGraphProps!.nodes,
+                edges: lastFakeLateralFlowGraphProps!.edges,
             },
             this.flow,
             'Did not draw the structures and connections on both sides!'
@@ -2233,6 +2233,56 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async followsConnectionsThatCarryItsStreamAmongOthers() {
+        this.renderExpanded(
+            <SignalFlowGraph flow={this.streamedChain('CT', ['Aβ', 'CT'])} />
+        )
+
+        assert.isEqualDeep(
+            this.estimateRows.map(([first]) => first),
+            ['CT[6]', 'S → Cx[6]', 'S → Re', 'Re → Cx', 'Total[3]'],
+            'Did not follow connections that carry its stream among others!'
+        )
+    }
+
+    @test()
+    protected static async followsEveryStreamFromAStartWithoutOne() {
+        this.renderExpanded(
+            <SignalFlowGraph flow={this.streamedChain(undefined, ['Aβ'])} />
+        )
+
+        assert.isEqualDeep(
+            this.estimateRows.map(([first]) => first),
+            ['S[6]', 'S → Re', 'Re → Cx', 'Total[3]'],
+            'Did not follow every stream from a start without one!'
+        )
+    }
+
+    private static streamedChain(
+        start: string | undefined,
+        stream: string[]
+    ): Flow {
+        const { edges } = this.chainFlow
+        const [toRelay, toCortex] = edges
+
+        return {
+            nodes: [
+                {
+                    id: 'start',
+                    label: 'S',
+                    abbreviation: 'S',
+                    ...(start ? { site: 'Skin', siteLabel: start } : {}),
+                },
+                ...this.flow.nodes.slice(1),
+            ],
+            edges: [
+                { ...toRelay, source: 'start' },
+                { ...toCortex, side: 'ipsilateral', stream },
+            ],
+        }
+    }
+
+    @test()
     protected static async leavesCrossingsToTheSameStructureOutOfRoutes() {
         const flow = this.chainFlow
         flow.edges.push({
@@ -2572,6 +2622,188 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
                 target,
                 side,
             })),
+        }
+    }
+
+    @test()
+    protected static async keepsRoutesInsideTheirOwnFlow() {
+        this.renderExpanded(<SignalFlowGraph flow={this.combinedFlow} />)
+
+        assert.isEqualDeep(
+            this.estimateRows.map(([first]) => first),
+            [
+                'ear[6]',
+                'ear → ig',
+                'Total[3]',
+                's1[6]',
+                's1 → ig',
+                'Total[3]',
+                'ig[6]',
+                'ig → toes',
+                'Total[3]',
+            ],
+            'Did not keep routes inside their own flow!'
+        )
+    }
+
+    @test()
+    protected static async keepsTheStartsOfEachFlow() {
+        render(<SignalFlowGraph flow={this.combinedFlow} />)
+        this.openSettings()
+
+        assert.isEqualDeep(
+            screen
+                .getAllByRole('checkbox')
+                .map((box) => box.parentElement?.textContent),
+            ['Left', 'Right', 'ear', 's1', 'ig'],
+            'Did not keep the starts of each flow!'
+        )
+    }
+
+    @test()
+    protected static async reachesOnlyWhatItsOwnFlowDoes() {
+        render(<SignalFlowGraph flow={this.combinedFlow} />)
+        this.openSettings()
+        fireEvent.click(screen.getByRole('checkbox', { name: 'ig' }))
+
+        assert.isEqualDeep(
+            lastFakeLateralFlowGraphProps?.nodes.map(({ id }) => id),
+            ['ear', 's1', 'ig'],
+            'Did not reach only what its own flow does!'
+        )
+    }
+
+    @test()
+    protected static async drawsEachFlowsConnectionsWithTheirOwnStreams() {
+        render(<SignalFlowGraph flow={this.combinedFlow} />)
+        const streams = lastFakeLateralFlowGraphProps!.edges.map(({ stream }) =>
+            [stream].flat()
+        )
+        const [ear, touch, motor] = streams
+
+        assert.isEqualDeep(
+            [ear.length, touch, ear.filter((stream) => motor.includes(stream))],
+            [1, ear, []],
+            "Did not draw each flow's connections with their own streams!"
+        )
+    }
+
+    @test()
+    protected static async drawsStreamsOfAFlowApart() {
+        const start = this.streamedChain('CT', ['CT', 'Aβ'])
+        const other = this.flowThrough(['x', 'a', 'b', 'ipsilateral'])
+        start.edges[0].stream = 'CT'
+        render(
+            <SignalFlowGraph
+                flow={{
+                    nodes: [...start.nodes, ...other.nodes],
+                    edges: [...start.edges, ...other.edges],
+                    parts: [start, other],
+                }}
+            />
+        )
+        const [first, second, third] = lastFakeLateralFlowGraphProps!.edges.map(
+            ({ stream }) => [stream].flat()
+        )
+
+        assert.isEqualDeep(
+            [
+                first.length,
+                second.length,
+                second.includes(first[0]),
+                second.includes(third[0]),
+            ],
+            [1, 2, true, false],
+            'Did not draw streams of a flow apart!'
+        )
+    }
+
+    @test()
+    protected static async drawsASharedConnectionWithTheStreamsOfEachFlow() {
+        const first = this.flowThrough(['x', 'a', 'b', 'ipsilateral'])
+        const second = this.flowThrough(['x', 'a', 'b', 'ipsilateral'])
+        render(<SignalFlowGraph flow={{ ...first, parts: [first, second] }} />)
+
+        assert.isEqualDeep(
+            [lastFakeLateralFlowGraphProps!.edges[0].stream].flat().length,
+            2,
+            'Did not draw a shared connection with the streams of each flow!'
+        )
+    }
+
+    @test()
+    protected static async showsASharedStartOnce() {
+        const first = this.flowThrough(['x', 'a', 'b', 'ipsilateral'])
+        const second = this.flowThrough(['x', 'a', 'b', 'ipsilateral'])
+        render(<SignalFlowGraph flow={{ ...first, parts: [first, second] }} />)
+        this.openSettings()
+
+        assert.isEqualDeep(
+            screen
+                .getAllByRole('checkbox')
+                .map((box) => box.parentElement?.textContent),
+            ['Left', 'Right', 'a'],
+            'Did not show a shared start once!'
+        )
+    }
+
+    @test()
+    protected static async listsARouteSharedByFlowsOnce() {
+        const [first, second] = [this.chainFlow, this.chainFlow]
+        this.renderExpanded(
+            <SignalFlowGraph flow={{ ...first, parts: [first, second] }} />
+        )
+
+        assert.isEqualDeep(
+            this.estimateRows.map(([first]) => first),
+            ['Receptor[6]', 'R → Re', 'Re → Cx crosses midline', 'Total[3]'],
+            'Did not list a route shared by flows once!'
+        )
+    }
+
+    @test()
+    protected static async dropsReciprocalsOfEachFlow() {
+        const callosal = this.callosalFlow
+        const other = this.flowThrough(['x', 'a', 'b', 'ipsilateral'])
+        this.renderWithoutReciprocals({
+            nodes: [...callosal.nodes, ...other.nodes],
+            edges: [...callosal.edges, ...other.edges],
+            parts: [callosal, other],
+        })
+
+        assert.isEqualDeep(
+            this.drawnEdgeSides,
+            ['in ipsilateral', 'out ipsilateral', 'x ipsilateral'],
+            'Did not drop reciprocals of each flow!'
+        )
+    }
+
+    private static get combinedFlow(): Flow {
+        const parts = [
+            this.flowThrough(
+                ['tilt', 'ear', 'ig', 'ipsilateral'],
+                ['touch', 's1', 'ig', 'ipsilateral']
+            ),
+            this.flowThrough(['motor', 'ig', 'toes', 'ipsilateral']),
+        ].map((part) => ({
+            ...part,
+            edges: part.edges.map((edge) => ({
+                ...edge,
+                lengthCm: 10,
+                fibers: [
+                    { name: 'F', isMyelinated: true, minMps: 1, maxMps: 1 },
+                ],
+            })),
+        }))
+
+        return {
+            nodes: ['ear', 's1', 'ig', 'toes'].map((id) => ({
+                id,
+                label: id,
+                abbreviation: id,
+            })),
+            edges: parts.flatMap(({ edges }) => edges),
+            parts,
         }
     }
 
