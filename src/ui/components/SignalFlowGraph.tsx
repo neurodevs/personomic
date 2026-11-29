@@ -1728,8 +1728,14 @@ function opacityOf(id: string, reached: Set<string>, unreachedOpacity: number) {
     return { left: onSide('left'), right: onSide('right') }
 }
 
-function drawnEdgeOf({ id, source, target, side }: Connection) {
-    return { id, source, target, side }
+function drawnEdgeOf({ id, source, target, side, stream }: Connection) {
+    return {
+        id,
+        source,
+        target,
+        side,
+        ...(stream === undefined ? {} : { stream }),
+    }
 }
 
 function reachedFromInputs(

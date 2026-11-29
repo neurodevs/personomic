@@ -590,6 +590,17 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async drawsConnectionsWithTheirStreams() {
+        render(<SignalFlowGraph flow={this.sharedGanglionFlow} />)
+
+        assert.isEqualDeep(
+            lastFakeLateralFlowGraphProps?.edges.map(({ stream }) => stream),
+            ['C-tactile', 'Aβ', 'C-tactile', 'Aβ', undefined],
+            'Did not draw connections with their streams!'
+        )
+    }
+
+    @test()
     protected static async keepsTheDrawnGraphSteadyWhileHovering() {
         render(<SignalFlowGraph flow={this.detailedFlow} />)
         const drawnBefore = lastFakeLateralFlowGraphProps
