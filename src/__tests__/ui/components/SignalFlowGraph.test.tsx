@@ -2367,6 +2367,235 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async offersNoReciprocalSettingWithoutReciprocals() {
+        render(<SignalFlowGraph flow={this.detailedFlow} />)
+        this.openSettings()
+
+        assert.isEqualDeep(
+            screen.queryAllByRole('checkbox', { name: /reciprocal/ }).length,
+            0,
+            'Offered a reciprocal setting without reciprocals!'
+        )
+    }
+
+    @test()
+    protected static async showsReciprocalConnectionsAtFirst() {
+        render(<SignalFlowGraph flow={this.callosalFlow} />)
+        this.openSettings()
+
+        assert.isEqualDeep(
+            [this.reciprocalToggle.checked, this.drawnEdgeSides],
+            [
+                true,
+                ['in ipsilateral', 'across contralateral', 'out ipsilateral'],
+            ],
+            'Did not show reciprocal connections at first!'
+        )
+    }
+
+    @test()
+    protected static async drawsNoCrossingToTheSameStructureWithoutReciprocals() {
+        this.renderWithoutReciprocals(this.callosalFlow)
+
+        assert.isEqualDeep(
+            this.drawnEdgeSides,
+            ['in ipsilateral', 'out ipsilateral'],
+            'Drew a crossing to the same structure without reciprocals!'
+        )
+    }
+
+    @test()
+    protected static async reachesOnlyOneSideWithoutReciprocals() {
+        this.renderWithoutReciprocals(this.callosalFlow)
+        fireEvent.click(this.inputToggle('Right'))
+
+        assert.isEqualDeep(
+            this.drawnOpacities('nodes'),
+            [
+                ['s1', { left: 1, right: 0.25 }],
+                ['s2', { left: 1, right: 0.25 }],
+                ['ig', { left: 1, right: 0.25 }],
+            ],
+            'Did not reach only one side without reciprocals!'
+        )
+    }
+
+    @test()
+    protected static async drawsReciprocalsAgainWhenTurnedBackOn() {
+        this.renderWithoutReciprocals(this.callosalFlow)
+        fireEvent.click(this.reciprocalToggle)
+
+        assert.isEqualDeep(
+            this.drawnEdgeSides,
+            ['in ipsilateral', 'across contralateral', 'out ipsilateral'],
+            'Did not draw reciprocals again when turned back on!'
+        )
+    }
+
+    @test()
+    protected static async drawsNeitherDirectionWithoutReciprocals() {
+        this.renderWithoutReciprocals(
+            this.reciprocalFlow('ipsilateral', 'ipsilateral')
+        )
+
+        assert.isEqualDeep(
+            this.drawnEdgeSides,
+            ['in ipsilateral'],
+            'Drew a direction of a reciprocal connection!'
+        )
+    }
+
+    @test()
+    protected static async keepsAReturnToTheOtherSideWithoutReciprocals() {
+        render(
+            <SignalFlowGraph
+                flow={this.reciprocalFlow('ipsilateral', 'contralateral')}
+            />
+        )
+        this.openSettings()
+
+        assert.isEqualDeep(
+            screen.queryAllByRole('checkbox', { name: /reciprocal/ }).length,
+            0,
+            'Took a return to the other side for a reciprocal!'
+        )
+    }
+
+    @test()
+    protected static async keepsTheOneWayBranchOfABilateralConnection() {
+        this.renderWithoutReciprocals(
+            this.reciprocalFlow('bilateral', 'ipsilateral')
+        )
+
+        assert.isEqualDeep(
+            this.drawnEdgeSides,
+            ['in ipsilateral', 'there contralateral', 'on ipsilateral'],
+            'Did not keep the one-way branch of a bilateral connection!'
+        )
+    }
+
+    @test()
+    protected static async dropsStructuresReachedOnlyThroughReciprocals() {
+        this.renderWithoutReciprocals(
+            this.reciprocalFlow('ipsilateral', 'ipsilateral')
+        )
+
+        assert.isEqualDeep(
+            lastFakeLateralFlowGraphProps?.nodes.map(({ id }) => id),
+            ['s1', 's2'],
+            'Did not drop structures reached only through reciprocals!'
+        )
+    }
+
+    @test()
+    protected static async makesNoNewStartsWithoutReciprocals() {
+        this.renderWithoutReciprocals(
+            this.reciprocalFlow('ipsilateral', 'ipsilateral')
+        )
+
+        assert.isEqualDeep(
+            screen
+                .getAllByRole('checkbox')
+                .map((box) => box.parentElement?.textContent),
+            ['Left', 'Right', 's1', 'Show reciprocal connections'],
+            'Made new starts without reciprocals!'
+        )
+    }
+
+    @test()
+    protected static async leavesReciprocalsOutOfEstimates() {
+        const flow = this.reciprocalFlow('ipsilateral', 'ipsilateral')
+        this.renderExpanded(
+            <SignalFlowGraph
+                flow={{
+                    ...flow,
+                    edges: flow.edges.map((edge) => ({
+                        ...edge,
+                        lengthCm: 10,
+                        fibers: [
+                            {
+                                name: 'F',
+                                isMyelinated: true,
+                                minMps: 1,
+                                maxMps: 1,
+                            },
+                        ],
+                    })),
+                }}
+            />
+        )
+        this.openSettings()
+        fireEvent.click(this.reciprocalToggle)
+
+        assert.isEqualDeep(
+            this.estimateRows.map(([first]) => first),
+            ['s1[6]', 's1 → s2', 'Total[3]'],
+            'Did not leave reciprocals out of estimates!'
+        )
+    }
+
+    private static renderWithoutReciprocals(flow: Flow) {
+        render(<SignalFlowGraph flow={flow} />)
+        this.openSettings()
+        fireEvent.click(this.reciprocalToggle)
+    }
+
+    private static get reciprocalToggle() {
+        return screen.getByRole('checkbox', {
+            name: 'Show reciprocal connections',
+        }) as HTMLInputElement
+    }
+
+    private static get drawnEdgeSides() {
+        return lastFakeLateralFlowGraphProps?.edges.map(
+            ({ id, side }) => `${id} ${side}`
+        )
+    }
+
+    private static flowThrough(
+        ...connections: [
+            string,
+            string,
+            string,
+            Flow['edges'][number]['side'],
+        ][]
+    ): Flow {
+        const ids = new Set(
+            connections.flatMap(([, source, target]) => [source, target])
+        )
+
+        return {
+            nodes: [...ids].map((id) => ({ id, label: id, abbreviation: id })),
+            edges: connections.map(([id, source, target, side]) => ({
+                id,
+                source,
+                target,
+                side,
+            })),
+        }
+    }
+
+    private static get callosalFlow() {
+        return this.flowThrough(
+            ['in', 's1', 's2', 'ipsilateral'],
+            ['across', 's2', 's2', 'contralateral'],
+            ['out', 's2', 'ig', 'ipsilateral']
+        )
+    }
+
+    private static reciprocalFlow(
+        there: Flow['edges'][number]['side'],
+        back: Flow['edges'][number]['side']
+    ) {
+        return this.flowThrough(
+            ['in', 's1', 's2', 'ipsilateral'],
+            ['there', 's2', 'ofc', there],
+            ['back', 'ofc', 's2', back],
+            ['on', 'ofc', 'pag', 'ipsilateral']
+        )
+    }
+
+    @test()
     protected static async offersTheHeightInCentimetersInSettings() {
         render(<SignalFlowGraph flow={this.detailedFlow} heightCm={180} />)
         this.openSettings()

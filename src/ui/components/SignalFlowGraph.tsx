@@ -39,11 +39,19 @@ const SignalFlowGraph: React.FC<SignalFlowGraphProps> = ({
     const [hiddenStarts, setHiddenStarts] = useState<Set<string>>(new Set())
     const [showsGroups, setShowsGroups] = useState(false)
     const hasGroups = nodes.some(({ group }) => group !== undefined)
+    const [showsReciprocals, setShowsReciprocals] = useState(true)
+    const hasReciprocals = edges.some(
+        (connection) => oneWaySideOf(connection, edges) !== connection.side
+    )
+    const shownFlow = useMemo(
+        () => (showsReciprocals ? flow : withoutReciprocals(flow)),
+        [flow, showsReciprocals]
+    )
     const [hovered, setHovered] = useState<HoveredConnection>()
 
     const drawn = useMemo(
-        () => drawnGraphOf(flow, inputSides, hiddenStarts),
-        [flow, inputSides, hiddenStarts]
+        () => drawnGraphOf(shownFlow, inputSides, hiddenStarts),
+        [shownFlow, inputSides, hiddenStarts]
     )
 
     const toggleStart = (id: string) =>
@@ -116,7 +124,7 @@ const SignalFlowGraph: React.FC<SignalFlowGraphProps> = ({
                         </fieldset>
                         <fieldset className="signal-flow__setting">
                             <legend>Show signals that start at</legend>
-                            {startLinesOf(flow).map(({ site, starts }) => (
+                            {startLinesOf(shownFlow).map(({ site, starts }) => (
                                 <div
                                     key={site ?? starts[0].id}
                                     className="signal-flow__start-line"
@@ -164,6 +172,20 @@ const SignalFlowGraph: React.FC<SignalFlowGraphProps> = ({
                                     }
                                 />
                                 Show groups
+                            </label>
+                        )}
+                        {hasReciprocals && (
+                            <label className="signal-flow__choice signal-flow__setting">
+                                <input
+                                    type="checkbox"
+                                    checked={showsReciprocals}
+                                    onChange={() =>
+                                        setShowsReciprocals(
+                                            (wereShown) => !wereShown
+                                        )
+                                    }
+                                />
+                                Show reciprocal connections
                             </label>
                         )}
                         {hasLengths(flow) && (
@@ -238,7 +260,7 @@ const SignalFlowGraph: React.FC<SignalFlowGraphProps> = ({
             </div>
             {hasLengths(flow) && (
                 <ConductionTable
-                    flow={flow}
+                    flow={shownFlow}
                     hiddenStarts={hiddenStarts}
                     heightCm={heightCm}
                     units={units}
@@ -1876,6 +1898,57 @@ function startLinesOf(flow: Flow) {
     }
 
     return lines
+}
+
+function withoutReciprocals(flow: Flow): Flow {
+    const oneWay = {
+        ...flow,
+        edges: flow.edges.flatMap((connection) => {
+            const side = oneWaySideOf(connection, flow.edges)
+            return side ? [{ ...connection, side }] : []
+        }),
+    }
+
+    const starts = inputsOf(flow)
+    const reachedBefore = structuresReachedFrom(starts, flow)
+    const reachedNow = structuresReachedFrom(starts, oneWay)
+    const isKept = (id: string) =>
+        !isOnAnySide(id, reachedBefore) || isOnAnySide(id, reachedNow)
+
+    return {
+        nodes: flow.nodes.filter(({ id }) => isKept(id)),
+        edges: oneWay.edges.filter(
+            ({ source, target }) => isKept(source) && isKept(target)
+        ),
+    }
+}
+
+function oneWaySideOf(
+    { source, target, side }: Connection,
+    connections: Connection[]
+) {
+    const returningSides = connections
+        .filter((other) => other.source === target && other.target === source)
+        .flatMap((other) => branchesOf(other.side))
+    const oneWayBranches = branchesOf(side).filter(
+        (branch) => !returningSides.includes(branch)
+    )
+
+    return oneWayBranches.length > 1 ? 'bilateral' : oneWayBranches[0]
+}
+
+function branchesOf(side: Connection['side']): Connection['side'][] {
+    return side === 'bilateral' ? ['ipsilateral', 'contralateral'] : [side]
+}
+
+function structuresReachedFrom(starts: string[], flow: Flow) {
+    const bothSides = { left: true, right: true }
+
+    return new Set(
+        starts.flatMap((start) => [
+            ...reachedFromInput(flow, start, bothSides).structures,
+        ])
+    )
 }
 
 function inputsOf(flow: Flow) {
