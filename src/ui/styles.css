@@ -3451,8 +3451,12 @@ input.event-markers__name,
   display: block;
 }
 
+.signal-flow__setting:has(> .signal-flow__start-line) {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
 .signal-flow__start-line {
-  flex-basis: 100%;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
