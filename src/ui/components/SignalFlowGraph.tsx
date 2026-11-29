@@ -6,7 +6,7 @@ import {
     LateralizedEdge,
     SimpleNode,
 } from '@neurodevs/react-connectivity-graphs/build/exports.js'
-import React, { useId, useMemo, useRef, useState } from 'react'
+import React, { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { SettingsIcon } from './DevicePanel'
 import ExpandControls, { useExpandLevels } from './ExpandControls'
@@ -1527,8 +1527,20 @@ const ConnectionTooltip: React.FC<ConnectionTooltipProps> = ({
     const { x, y, opensLeftward } = hovered
     const cursorGap = 14
 
+    const tooltipRef = useRef<HTMLDivElement>(null)
+    const [shiftPx, setShiftPx] = useState(0)
+
+    useLayoutEffect(() => {
+        const width = tooltipRef.current?.offsetWidth ?? 0
+        const cardWidth = tooltipRef.current?.parentElement?.clientWidth ?? 0
+        const left = opensLeftward ? x - cursorGap - width : x + cursorGap
+
+        setShiftPx(shiftIntoCard({ left, width, cardWidth }))
+    }, [x, opensLeftward, details])
+
     return (
         <div
+            ref={tooltipRef}
             role="tooltip"
             className={
                 opensLeftward
@@ -1537,12 +1549,12 @@ const ConnectionTooltip: React.FC<ConnectionTooltipProps> = ({
             }
             style={{
                 left: opensLeftward ? x - cursorGap : x + cursorGap,
+                marginLeft: shiftPx,
                 top: y + cursorGap,
             }}
         >
-            <div className="signal-flow__tooltip-title">{details.title}</div>
             <dl className="signal-flow__tooltip-details">
-                {details.rows.map(([label, value], index) => (
+                {details.map(([label, value], index) => (
                     <div
                         key={index}
                         className={
@@ -1552,7 +1564,14 @@ const ConnectionTooltip: React.FC<ConnectionTooltipProps> = ({
                         }
                     >
                         <dt>{label}</dt>
-                        <dd>{value}</dd>
+                        <dd>
+                            {label === 'Target' && '→ '}
+                            {structureLabels.includes(label) ? (
+                                <strong>{value}</strong>
+                            ) : (
+                                value
+                            )}
+                        </dd>
                     </div>
                 ))}
             </dl>
@@ -1560,9 +1579,23 @@ const ConnectionTooltip: React.FC<ConnectionTooltipProps> = ({
     )
 }
 
+function shiftIntoCard(tooltip: {
+    left: number
+    width: number
+    cardWidth: number
+}) {
+    const { left, width, cardWidth } = tooltip
+    const edgeGap = 8
+    const lastLeft = cardWidth - width - edgeGap
+
+    return Math.max(edgeGap, Math.min(left, lastLeft)) - left
+}
+
+const structureLabels = ['Source', 'Target']
+
 interface ConnectionTooltipProps {
     hovered: HoveredConnection
-    details: { title: string; rows: [string, string][] }
+    details: [string, string][]
 }
 
 function connectionIdOf(drawnId: string) {
@@ -1583,12 +1616,15 @@ function detailsOf(
     const labelOf = (id: string) =>
         nodes.find((node) => node.id === id)?.label ?? id
 
-    const title = `${labelOf(source)} → ${labelOf(target)}`
-    const rows: [string, string][] = [['Side', sideTexts[side]]]
+    const rows: [string, string][] = [
+        ['Source', labelOf(source)],
+        ['Target', labelOf(target)],
+        ['Side', sideTexts[side]],
+    ]
     const personLengthCm = personLengthCmOf(connection, heightCm, targetSide)
 
     if (personLengthCm === undefined) {
-        return { title, rows }
+        return rows
     }
 
     const length = hasSideLengths(connection)
@@ -1610,7 +1646,7 @@ function detailsOf(
         )
     }
 
-    return { title, rows }
+    return rows
 }
 
 function speedDetailOf(fiber: Fiber, units: Units) {

@@ -623,7 +623,8 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
         assert.isEqualDeep(
             this.tooltipLines,
             [
-                'Relay → Cortex',
+                'Source: Relay',
+                'Target: → Cortex',
                 'Side: crosses midline',
                 'Length: ≈ 60 cm, scaled to 210 cm tall',
                 'Fiber: Fast fiber, myelinated',
@@ -646,7 +647,7 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
         this.hoverConnection('up-left-right')
 
         assert.isEqual(
-            this.tooltipLines[2],
+            this.tooltipLines[3],
             'Length: ≈ 50 cm, same at any height',
             'Did not keep a length that does not scale with height!'
         )
@@ -660,7 +661,7 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
 
         assert.isEqualDeep(
             this.tooltipLines,
-            ['Receptor → Relay', 'Side: same side'],
+            ['Source: Receptor', 'Target: → Relay', 'Side: same side'],
             'Did not name a hovered connection without details!'
         )
     }
@@ -699,17 +700,17 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
     }
 
     @test()
-    protected static async keepsTheTooltipTitleOnOneLine() {
+    protected static async emphasizesOnlyTheNamesOfTheConnectedStructures() {
         render(<SignalFlowGraph flow={this.detailedFlow} />)
 
         this.hoverConnection('up-left-right')
 
-        assert.isEqual(
-            screen
-                .getByRole('tooltip')
-                .querySelector('.signal-flow__tooltip-title')?.textContent,
-            'Relay → Cortex',
-            'Did not keep the tooltip title on one line!'
+        assert.isEqualDeep(
+            [...screen.getByRole('tooltip').querySelectorAll('strong')].map(
+                ({ textContent }) => textContent
+            ),
+            ['Relay', 'Cortex'],
+            'Did not emphasize only the names of the connected structures!'
         )
     }
 
@@ -743,6 +744,74 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
         )
     }
 
+    @test()
+    protected static async keepsARightwardTooltipInsideTheCard() {
+        this.hoverOnANarrowCard({ clientX: 150, tooltipWidth: 300 })
+
+        assert.isEqual(
+            this.tooltipLeftEdge(300),
+            380 - 300 - 8,
+            'Did not keep a rightward tooltip inside the card!'
+        )
+    }
+
+    @test()
+    protected static async keepsALeftwardTooltipInsideTheCard() {
+        this.hoverOnANarrowCard({ clientX: 230, tooltipWidth: 300 })
+
+        assert.isEqual(
+            this.tooltipLeftEdge(300),
+            8,
+            'Did not keep a leftward tooltip inside the card!'
+        )
+    }
+
+    @test()
+    protected static async keepsATooltipThatFitsNextToTheCursor() {
+        this.hoverOnANarrowCard({ clientX: 50, tooltipWidth: 100 })
+
+        assert.isEqual(
+            this.tooltipLeftEdge(100),
+            50 + 14,
+            'Did not keep a tooltip that fits next to the cursor!'
+        )
+    }
+
+    private static hoverOnANarrowCard(options: {
+        clientX: number
+        tooltipWidth: number
+    }) {
+        const { clientX, tooltipWidth } = options
+        const cardWidth = 380
+
+        render(<SignalFlowGraph flow={this.detailedFlow} />)
+        this.giveTheCardAWidthOf(cardWidth)
+
+        const widthOf = (property: string, width: number) =>
+            Object.defineProperty(HTMLElement.prototype, property, {
+                configurable: true,
+                get: () => width,
+            })
+        widthOf('offsetWidth', tooltipWidth)
+        widthOf('clientWidth', cardWidth)
+
+        try {
+            this.hoverConnection('up-left-right', clientX)
+        } finally {
+            widthOf('offsetWidth', 0)
+            widthOf('clientWidth', 0)
+        }
+    }
+
+    private static tooltipLeftEdge(tooltipWidth: number) {
+        const { style, classList } = screen.getByRole('tooltip')
+        const anchor = parseFloat(style.left) + parseFloat(style.marginLeft)
+
+        return classList.contains('signal-flow__tooltip--leftward')
+            ? anchor - tooltipWidth
+            : anchor
+    }
+
     private static giveTheCardAWidthOf(width: number) {
         const card = document.querySelector('.signal-flow')!
         card.getBoundingClientRect = () =>
@@ -751,15 +820,11 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
 
     private static get tooltipLines() {
         const tooltip = screen.getByRole('tooltip')
-        const title = tooltip.querySelector('.signal-flow__tooltip-title')
 
-        return [
-            title?.textContent,
-            ...[...tooltip.querySelectorAll('dl > div')].map(
-                (row) =>
-                    `${row.querySelector('dt')?.textContent}: ${row.querySelector('dd')?.textContent}`
-            ),
-        ]
+        return [...tooltip.querySelectorAll('dl > div')].map(
+            (row) =>
+                `${row.querySelector('dt')?.textContent}: ${row.querySelector('dd')?.textContent}`
+        )
     }
 
     private static get detailedFlow(): Flow {
@@ -885,7 +950,8 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
         assert.isEqualDeep(
             this.tooltipLines,
             [
-                'Relay → Cortex',
+                'Source: Relay',
+                'Target: → Cortex',
                 'Side: crosses midline',
                 'Length: ≈ 24 in, scaled to 6\'11" tall',
                 'Fiber: Fast fiber, myelinated',
@@ -908,7 +974,7 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
         this.hoverConnection('up-left-right')
 
         assert.isEqual(
-            this.tooltipLines[2],
+            this.tooltipLines[3],
             'Length: ≈ 20 in, same at any height',
             'Did not keep an unscaled length in imperial!'
         )
@@ -1562,7 +1628,7 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
         this.hoverConnection('up-right-left')
 
         assert.isEqualDeep(
-            this.tooltipLines.slice(2),
+            this.tooltipLines.slice(3),
             [
                 'Length: ≈ 60 cm on the left side, same at any height',
                 'Fiber: Fast, myelinated',

@@ -3118,6 +3118,8 @@ input.event-markers__name,
   display: flex;
   flex-direction: column;
   gap: 8px;
+  width: max-content;
+  max-width: calc(100% - 16px);
   padding: 10px 12px;
   border: 1px solid var(--border-strong);
   border-radius: 10px;
@@ -3134,7 +3136,6 @@ input.event-markers__name,
 .signal-flow__tooltip-title {
   color: var(--text-primary);
   font-weight: 600;
-  white-space: nowrap;
 }
 
 .signal-flow__tooltip-details {
@@ -3154,7 +3155,11 @@ input.event-markers__name,
 
 .signal-flow__tooltip-row dd {
   margin: 0;
-  white-space: nowrap;
+}
+
+.signal-flow__tooltip-row strong {
+  color: var(--text-primary);
+  font-weight: 600;
 }
 
 .signal-flow__tooltip-row--fiber dt,
@@ -3425,11 +3430,6 @@ input.event-markers__name,
   transform: translateX(-100%);
   font-family: var(--font-sans);
   text-align: left;
-  white-space: normal;
-}
-
-.conduction__bubble .signal-flow__tooltip-title,
-.conduction__bubble .signal-flow__tooltip-row dd {
   white-space: normal;
 }
 
