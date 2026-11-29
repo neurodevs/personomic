@@ -129,33 +129,16 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
     }
 
     @test()
-    protected static async hidesEverythingWhenBothInputsAreOff() {
+    protected static async removesEverythingWhenBothInputsAreOff() {
         render(<SignalFlowGraph flow={this.flow} />)
 
         fireEvent.click(this.inputToggle('Left'))
         fireEvent.click(this.inputToggle('Right'))
 
-        const dimmed = { left: 0.25, right: 0.25 }
-        const hidden = { left: 0, right: 0 }
-
         assert.isEqualDeep(
-            {
-                nodes: this.drawnOpacities('nodes'),
-                edges: this.drawnOpacities('edges'),
-            },
-            {
-                nodes: [
-                    ['receptor', dimmed],
-                    ['relay', dimmed],
-                    ['cortex', dimmed],
-                ],
-                edges: [
-                    ['in', hidden],
-                    ['up', hidden],
-                    ['across', hidden],
-                ],
-            },
-            'Did not hide everything when both inputs were off!'
+            [this.drawnOpacities('nodes'), this.drawnOpacities('edges')],
+            [[], []],
+            'Did not remove everything when both inputs were off!'
         )
     }
 
@@ -261,7 +244,7 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
     }
 
     @test()
-    protected static async hidesThePathsOfATurnedOffStartingPoint() {
+    protected static async removesAStartingPointThatIsTurnedOff() {
         render(<SignalFlowGraph flow={this.twoStartFlow} />)
 
         fireEvent.click(this.startToggle('Other receptor'))
@@ -276,16 +259,83 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
             {
                 nodes: [
                     ['receptor', shown],
-                    ['other', { left: 0.25, right: 0.25 }],
                     ['relay', shown],
                 ],
-                edges: [
-                    ['in', shown],
-                    ['other-in', { left: 0, right: 0 }],
-                ],
+                edges: [['in', shown]],
             },
-            'Did not hide the paths of a turned off starting point!'
+            'Did not remove a starting point that was turned off!'
         )
+    }
+
+    @test()
+    protected static async removesStructuresOnlyATurnedOffStartingPointReached() {
+        render(<SignalFlowGraph flow={this.separateRelaysFlow} />)
+
+        fireEvent.click(this.startToggle('Other receptor'))
+
+        assert.isEqualDeep(
+            this.drawnIds,
+            { nodes: ['receptor', 'relay'], edges: ['in'] },
+            'Did not remove structures only a turned off starting point reached!'
+        )
+    }
+
+    @test()
+    protected static async shrinksToNothingAsStartingPointsAreTurnedOff() {
+        render(<SignalFlowGraph flow={this.separateRelaysFlow} />)
+
+        const counts = ['Other receptor', 'Receptor'].map((label) => {
+            fireEvent.click(this.startToggle(label))
+            return this.drawnIds.nodes?.length
+        })
+
+        assert.isEqualDeep(
+            counts,
+            [2, 0],
+            'Did not shrink to nothing as starting points were turned off!'
+        )
+    }
+
+    @test()
+    protected static async bringsBackStructuresInOrderWhenTurnedOnAgain() {
+        render(<SignalFlowGraph flow={this.separateRelaysFlow} />)
+
+        fireEvent.click(this.startToggle('Receptor'))
+        const whileOff = this.drawnIds.nodes
+        fireEvent.click(this.startToggle('Receptor'))
+
+        assert.isEqualDeep(
+            [whileOff, this.drawnIds.nodes],
+            [
+                ['other', 'otherRelay'],
+                ['receptor', 'other', 'relay', 'otherRelay'],
+            ],
+            'Did not bring back structures in order when turned on again!'
+        )
+    }
+
+    private static get drawnIds() {
+        return {
+            nodes: lastFakeLateralFlowGraphProps?.nodes.map(({ id }) => id),
+            edges: lastFakeLateralFlowGraphProps?.edges.map(({ id }) => id),
+        }
+    }
+
+    private static get separateRelaysFlow(): Flow {
+        const { nodes, edges } = this.twoStartFlow
+        const [inEdge, otherInEdge] = edges
+
+        return {
+            nodes: [
+                ...nodes,
+                {
+                    id: 'otherRelay',
+                    label: 'Other relay',
+                    abbreviation: 'ORe',
+                },
+            ],
+            edges: [inEdge, { ...otherInEdge, target: 'otherRelay' }],
+        }
     }
 
     @test()
@@ -297,10 +347,7 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
 
         assert.isEqualDeep(
             this.drawnOpacities('edges'),
-            [
-                ['in', { left: 0, right: 1 }],
-                ['other-in', { left: 0, right: 0 }],
-            ],
+            [['in', { left: 0, right: 1 }]],
             'Did not combine starting points with sides!'
         )
     }

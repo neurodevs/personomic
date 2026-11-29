@@ -1695,25 +1695,41 @@ function drawnGraphOf(
 ) {
     const reached = reachedFromInputs(flow, inputSides, hiddenStarts)
 
+    if (!reached) {
+        return {
+            nodes: flow.nodes,
+            edges: flow.edges.map(drawnEdgeOf),
+        }
+    }
+
+    const isUsed = (id: string) =>
+        sides.some((side) => reached.has(`${id}-${side}`))
+
     const opacityOf = (id: string, unreachedOpacity: number) => {
         const onSide = (side: Side) =>
-            reached?.has(`${id}-${side}`) ? 1 : unreachedOpacity
+            reached.has(`${id}-${side}`) ? 1 : unreachedOpacity
 
         return { left: onSide('left'), right: onSide('right') }
     }
 
     return {
-        nodes: flow.nodes.map((node) =>
-            reached
-                ? { ...node, opacity: opacityOf(node.id, dimmedOpacity) }
-                : node
-        ),
-        edges: flow.edges.map(({ id, source, target, side }) =>
-            reached
-                ? { id, source, target, side, opacity: opacityOf(source, 0) }
-                : { id, source, target, side }
-        ),
+        nodes: flow.nodes
+            .filter(({ id }) => isUsed(id))
+            .map((node) => ({
+                ...node,
+                opacity: opacityOf(node.id, dimmedOpacity),
+            })),
+        edges: flow.edges
+            .filter(({ source }) => isUsed(source))
+            .map((edge) => ({
+                ...drawnEdgeOf(edge),
+                opacity: opacityOf(edge.source, 0),
+            })),
     }
+}
+
+function drawnEdgeOf({ id, source, target, side }: Connection) {
+    return { id, source, target, side }
 }
 
 function reachedFromInputs(
