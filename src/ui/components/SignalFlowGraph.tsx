@@ -1245,7 +1245,7 @@ function routesFrom(
         (connection) =>
             connection.source === structure &&
             connection.target !== structure &&
-            (connection.stream === undefined || connection.stream === stream)
+            carriesStream(connection, stream)
     )
     const passed = new Set([...path.map(({ source }) => source), structure])
 
@@ -1702,30 +1702,33 @@ function drawnGraphOf(
         }
     }
 
-    const isUsed = (id: string) =>
-        sides.some((side) => reached.has(`${id}-${side}`))
-
-    const opacityOf = (id: string, unreachedOpacity: number) => {
-        const onSide = (side: Side) =>
-            reached.has(`${id}-${side}`) ? 1 : unreachedOpacity
-
-        return { left: onSide('left'), right: onSide('right') }
-    }
+    const { structures, connections } = reached
 
     return {
         nodes: flow.nodes
-            .filter(({ id }) => isUsed(id))
+            .filter(({ id }) => isOnAnySide(id, structures))
             .map((node) => ({
                 ...node,
-                opacity: opacityOf(node.id, dimmedOpacity),
+                opacity: opacityOf(node.id, structures, dimmedOpacity),
             })),
         edges: flow.edges
-            .filter(({ source }) => isUsed(source))
+            .filter(({ id }) => isOnAnySide(id, connections))
             .map((edge) => ({
                 ...drawnEdgeOf(edge),
-                opacity: opacityOf(edge.source, 0),
+                opacity: opacityOf(edge.id, connections, 0),
             })),
     }
+}
+
+function isOnAnySide(id: string, reached: Set<string>) {
+    return sides.some((side) => reached.has(`${id}-${side}`))
+}
+
+function opacityOf(id: string, reached: Set<string>, unreachedOpacity: number) {
+    const onSide = (side: Side) =>
+        reached.has(`${id}-${side}`) ? 1 : unreachedOpacity
+
+    return { left: onSide('left'), right: onSide('right') }
 }
 
 function drawnEdgeOf({ id, source, target, side }: Connection) {
@@ -1741,31 +1744,50 @@ function reachedFromInputs(
         return undefined
     }
 
-    const connections = sidedConnectionsOf(flow.edges)
-    const reached = new Set(
-        inputsOf(flow)
-            .filter((id) => !hiddenStarts.has(id))
-            .flatMap((id) =>
-                sides
-                    .filter((side) => inputSides[side])
-                    .map((side) => `${id}-${side}`)
-            )
+    const structures = new Set<string>()
+    const connections = new Set<string>()
+
+    for (const input of inputsOf(flow)) {
+        if (!hiddenStarts.has(input)) {
+            const reached = reachedFromInput(flow, input, inputSides)
+            reached.structures.forEach((id) => structures.add(id))
+            reached.connections.forEach((id) => connections.add(id))
+        }
+    }
+
+    return { structures, connections }
+}
+
+function reachedFromInput(
+    flow: Flow,
+    input: string,
+    inputSides: Record<Side, boolean>
+) {
+    const stream = streamOf(flow, input)
+    const carrying = sidedConnectionsOf(
+        flow.edges.filter((connection) => carriesStream(connection, stream))
     )
+    const structures = new Set(
+        sides
+            .filter((side) => inputSides[side])
+            .map((side) => `${input}-${side}`)
+    )
+    const connections = new Set<string>()
 
-    let hasGrown = true
-
-    while (hasGrown) {
-        hasGrown = false
-
-        for (const { from, to } of connections) {
-            if (reached.has(from) && !reached.has(to)) {
-                reached.add(to)
-                hasGrown = true
+    for (const structure of structures) {
+        for (const { id, from, to } of carrying) {
+            if (from === structure) {
+                connections.add(id)
+                structures.add(to)
             }
         }
     }
 
-    return reached
+    return { structures, connections }
+}
+
+function carriesStream(connection: Connection, stream?: string) {
+    return connection.stream === undefined || connection.stream === stream
 }
 
 function startLinesOf(flow: Flow) {
@@ -1802,6 +1824,7 @@ function sidedConnectionsOf(edges: LateralizedEdge[]) {
     return edges.flatMap((edge) =>
         sides.flatMap((sourceSide) =>
             targetSidesOf(edge, sourceSide).map((targetSide) => ({
+                id: `${edge.id}-${sourceSide}`,
                 from: `${edge.source}-${sourceSide}`,
                 to: `${edge.target}-${targetSide}`,
             }))

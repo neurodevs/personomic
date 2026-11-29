@@ -314,6 +314,100 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
         )
     }
 
+    @test()
+    protected static async removesWhatOnlyATurnedOffStreamReached() {
+        render(<SignalFlowGraph flow={this.sharedGanglionFlow} />)
+
+        fireEvent.click(this.startToggle('C-tactile, Calf'))
+
+        assert.isEqualDeep(
+            this.drawnIds,
+            {
+                nodes: ['ab', 'drg', 'dcn', 'cortex'],
+                edges: ['ab-drg', 'drg-dcn', 'dcn-cortex'],
+            },
+            'Did not remove what only a turned off stream reached!'
+        )
+    }
+
+    @test()
+    protected static async removesATurnedOffStreamBetweenKeptStructures() {
+        const flow = this.sharedGanglionFlow
+        flow.edges.push({
+            id: 'ct-shortcut',
+            source: 'drg',
+            target: 'cortex',
+            side: 'ipsilateral',
+            stream: 'C-tactile',
+        })
+        render(<SignalFlowGraph flow={flow} />)
+
+        fireEvent.click(this.startToggle('C-tactile, Calf'))
+
+        assert.isEqualDeep(
+            this.drawnIds.edges,
+            ['ab-drg', 'drg-dcn', 'dcn-cortex'],
+            'Did not remove a turned off stream between kept structures!'
+        )
+    }
+
+    @test()
+    protected static async keepsEveryStreamWhenOneSideIsTurnedOff() {
+        const flow = this.sharedGanglionFlow
+        render(<SignalFlowGraph flow={flow} />)
+
+        fireEvent.click(this.inputToggle('Left'))
+
+        assert.isEqualDeep(
+            this.drawnIds,
+            {
+                nodes: flow.nodes.map(({ id }) => id),
+                edges: flow.edges.map(({ id }) => id),
+            },
+            'Did not keep every stream when one side was turned off!'
+        )
+    }
+
+    private static get sharedGanglionFlow(): Flow {
+        const start = (id: string, siteLabel: string) => ({
+            id,
+            label: `${siteLabel} (calf)`,
+            abbreviation: id,
+            site: 'Calf',
+            siteLabel,
+        })
+        const connection = (
+            source: string,
+            target: string,
+            stream?: string
+        ): Flow['edges'][number] => ({
+            id: `${source}-${target}`,
+            source,
+            target,
+            side: 'ipsilateral',
+            ...(stream ? { stream } : {}),
+        })
+
+        return {
+            nodes: [
+                start('ct', 'C-tactile'),
+                start('ab', 'Aβ'),
+                ...['drg', 'lamina', 'dcn', 'cortex'].map((id) => ({
+                    id,
+                    label: id,
+                    abbreviation: id,
+                })),
+            ],
+            edges: [
+                connection('ct', 'drg', 'C-tactile'),
+                connection('ab', 'drg', 'Aβ'),
+                connection('drg', 'lamina', 'C-tactile'),
+                connection('drg', 'dcn', 'Aβ'),
+                connection('dcn', 'cortex'),
+            ],
+        }
+    }
+
     private static get drawnIds() {
         return {
             nodes: lastFakeLateralFlowGraphProps?.nodes.map(({ id }) => id),
