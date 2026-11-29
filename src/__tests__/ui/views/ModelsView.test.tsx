@@ -156,15 +156,15 @@ export default class ModelsViewTest extends AbstractPackageTest {
     }
 
     @test()
-    protected static async namesEveryCombinedFlowInTheMenu() {
+    protected static async saysWhenMultipleFlowsAreSelected() {
         this.renderWithSplitTemplate()
         this.chooseFlow('Fast touch')
         this.chooseFlow('Add Slow touch')
 
         assert.isEqual(
             this.flowMenu.textContent,
-            'Slow touch + Fast touch',
-            'Did not name every combined flow in the menu!'
+            'Multiple selected',
+            'Did not say when multiple flows are selected!'
         )
     }
 

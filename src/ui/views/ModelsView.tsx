@@ -141,7 +141,10 @@ const FlowMenu: React.FC<FlowMenuProps> = ({
         .flatMap(({ choices }) => choices)
         .filter(({ key }) => shownKeys.includes(key))
         .map(({ name }) => name)
-    const label = shownNames.join(' + ') || 'Use a flow template…'
+    const label =
+        shownNames.length > 1
+            ? 'Multiple selected'
+            : (shownNames[0] ?? 'Use a flow template…')
 
     return (
         <div ref={menuRef} className="models__menu">
