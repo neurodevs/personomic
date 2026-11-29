@@ -12,6 +12,7 @@ export default defineConfig(({ mode }) => {
     return {
         plugins: isWeb ? [react(), serveDemoAsIndex()] : [react()],
         resolve: {
+            dedupe: packagesSharedWithLinkedLibraries,
             alias: [
                 {
                     find: /^module$/,
@@ -25,6 +26,12 @@ export default defineConfig(({ mode }) => {
         },
     }
 })
+
+const packagesSharedWithLinkedLibraries = [
+    'react',
+    'react-dom',
+    '@xyflow/react',
+]
 
 function serveDemoAsIndex(): Plugin {
     return {
