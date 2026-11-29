@@ -684,10 +684,10 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
         )
     }
 
-    private static hoverConnection(drawnId: string, clientX = 0) {
+    private static hoverConnection(drawnId: string, clientX = 0, clientY = 0) {
         act(() => {
             lastFakeLateralFlowGraphProps?.onEdgeMouseEnter?.(
-                { clientX, clientY: 0 } as React.MouseEvent,
+                { clientX, clientY } as React.MouseEvent,
                 { id: drawnId } as Edge
             )
         })
@@ -777,30 +777,77 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
         )
     }
 
+    @test()
+    protected static async opensTheTooltipBelowTheCursorWhereItFits() {
+        this.hoverOnANarrowCard({ clientY: 100, tooltipHeight: 200 })
+
+        assert.isEqual(
+            this.tooltipTop,
+            100 + 14,
+            'Did not open the tooltip below the cursor where it fits!'
+        )
+    }
+
+    @test()
+    protected static async opensTheTooltipUpwardNearTheBottom() {
+        this.hoverOnANarrowCard({ clientY: 500, tooltipHeight: 200 })
+
+        assert.isEqual(
+            this.tooltipTop,
+            500 - 14 - 200,
+            'Did not open the tooltip upward near the bottom!'
+        )
+    }
+
+    @test()
+    protected static async keepsATooltipTooTallForEitherSideBelowTheTop() {
+        this.hoverOnANarrowCard({ clientY: 300, tooltipHeight: 400 })
+
+        assert.isEqual(
+            this.tooltipTop,
+            8,
+            'Did not keep a tall tooltip below the top of the card!'
+        )
+    }
+
     private static hoverOnANarrowCard(options: {
-        clientX: number
-        tooltipWidth: number
+        clientX?: number
+        clientY?: number
+        tooltipWidth?: number
+        tooltipHeight?: number
     }) {
-        const { clientX, tooltipWidth } = options
+        const { clientX = 0, clientY = 0 } = options
+        const { tooltipWidth = 100, tooltipHeight = 100 } = options
         const cardWidth = 380
+        const cardHeight = 600
 
         render(<SignalFlowGraph flow={this.detailedFlow} />)
         this.giveTheCardAWidthOf(cardWidth)
 
-        const widthOf = (property: string, width: number) =>
+        const sizeOf = (property: string, px: number) =>
             Object.defineProperty(HTMLElement.prototype, property, {
                 configurable: true,
-                get: () => width,
+                get: () => px,
             })
-        widthOf('offsetWidth', tooltipWidth)
-        widthOf('clientWidth', cardWidth)
+        sizeOf('offsetWidth', tooltipWidth)
+        sizeOf('clientWidth', cardWidth)
+        sizeOf('offsetHeight', tooltipHeight)
+        sizeOf('clientHeight', cardHeight)
 
         try {
-            this.hoverConnection('up-left-right', clientX)
+            this.hoverConnection('up-left-right', clientX, clientY)
         } finally {
-            widthOf('offsetWidth', 0)
-            widthOf('clientWidth', 0)
+            sizeOf('offsetWidth', 0)
+            sizeOf('clientWidth', 0)
+            sizeOf('offsetHeight', 0)
+            sizeOf('clientHeight', 0)
         }
+    }
+
+    private static get tooltipTop() {
+        const { style } = screen.getByRole('tooltip')
+
+        return parseFloat(style.top) + parseFloat(style.marginTop)
     }
 
     private static tooltipLeftEdge(tooltipWidth: number) {

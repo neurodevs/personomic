@@ -1528,15 +1528,25 @@ const ConnectionTooltip: React.FC<ConnectionTooltipProps> = ({
     const cursorGap = 14
 
     const tooltipRef = useRef<HTMLDivElement>(null)
-    const [shiftPx, setShiftPx] = useState(0)
+    const [shiftPx, setShiftPx] = useState({ x: 0, y: 0 })
 
     useLayoutEffect(() => {
-        const width = tooltipRef.current?.offsetWidth ?? 0
-        const cardWidth = tooltipRef.current?.parentElement?.clientWidth ?? 0
+        const tooltip = tooltipRef.current!
+        const card = tooltip.parentElement!
+
+        const width = tooltip.offsetWidth
         const left = opensLeftward ? x - cursorGap - width : x + cursorGap
 
-        setShiftPx(shiftIntoCard({ left, width, cardWidth }))
-    }, [x, opensLeftward, details])
+        setShiftPx({
+            x: shiftIntoCard({ left, width, cardWidth: card.clientWidth }),
+            y: shiftUpward({
+                y,
+                cursorGap,
+                height: tooltip.offsetHeight,
+                cardHeight: card.clientHeight,
+            }),
+        })
+    }, [x, y, opensLeftward, details])
 
     return (
         <div
@@ -1549,7 +1559,8 @@ const ConnectionTooltip: React.FC<ConnectionTooltipProps> = ({
             }
             style={{
                 left: opensLeftward ? x - cursorGap : x + cursorGap,
-                marginLeft: shiftPx,
+                marginLeft: shiftPx.x,
+                marginTop: shiftPx.y,
                 top: y + cursorGap,
             }}
         >
@@ -1585,11 +1596,30 @@ function shiftIntoCard(tooltip: {
     cardWidth: number
 }) {
     const { left, width, cardWidth } = tooltip
-    const edgeGap = 8
-    const lastLeft = cardWidth - width - edgeGap
+    const lastLeft = cardWidth - width - cardEdgeGap
 
-    return Math.max(edgeGap, Math.min(left, lastLeft)) - left
+    return Math.max(cardEdgeGap, Math.min(left, lastLeft)) - left
 }
+
+function shiftUpward(tooltip: {
+    y: number
+    cursorGap: number
+    height: number
+    cardHeight: number
+}) {
+    const { y, cursorGap, height, cardHeight } = tooltip
+    const topBelow = y + cursorGap
+
+    if (topBelow + height <= cardHeight - cardEdgeGap) {
+        return 0
+    }
+
+    const topAbove = y - cursorGap - height
+
+    return Math.max(cardEdgeGap, topAbove) - topBelow
+}
+
+const cardEdgeGap = 8
 
 const structureLabels = ['Source', 'Target']
 
