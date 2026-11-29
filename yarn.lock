@@ -2250,10 +2250,10 @@
   resolved "https://registry.yarnpkg.com/@neurodevs/prettier-config-ndx/-/prettier-config-ndx-1.0.2.tgz#3fda0e9b2c2e0802c515b7009c805cd057462339"
   integrity sha512-HIiKieIwZDuDObj8CSDBkKZs79Ts1u+KS1iA2G92Dwt2KjnbV6jdkqFwadl+OD27Jl/wKA6lw7O72zVBC+DkIg==
 
-"@neurodevs/react-connectivity-graphs@^6.1.0":
-  version "6.1.0"
-  resolved "https://registry.yarnpkg.com/@neurodevs/react-connectivity-graphs/-/react-connectivity-graphs-6.1.0.tgz#6a86ffa3427b3fd85d58a0ec2ace01f501668cfe"
-  integrity sha512-8yUpPgM/TAuOQrnPafHjcmQgnrIuZ/JY59dR6ACyrHXqootRHezUeaMUE9gQUzXBbGaQl9nN7XnQe3owIedXrw==
+"@neurodevs/react-connectivity-graphs@^6.2.0":
+  version "6.2.0"
+  resolved "https://registry.yarnpkg.com/@neurodevs/react-connectivity-graphs/-/react-connectivity-graphs-6.2.0.tgz#d6a916fa591f67a7b9f31633a1dd5e0a14db171e"
+  integrity sha512-MbAJ4hIcPm9Xz5onRNt7BLxtSHrbYizkpKgeb3fc4xsINXs6ZjUS28xX24O0pV68++AaBeJ/N4I9lUNyA/qcqg==
   dependencies:
     "@xyflow/react" "^12.6.4"
     react "^19.1.0"
