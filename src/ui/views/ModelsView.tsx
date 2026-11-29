@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useId, useRef, useState } from 'react'
 
 import sendToOrchestrator, {
     orchestratorUnreachableMessage,
@@ -19,7 +19,7 @@ export interface ModelsViewProps {
 }
 
 const ModelsView: React.FC<ModelsViewProps> = ({ model, onModelChange }) => {
-    const { flow, heightCm, units } = model
+    const { flow, shownFlowKeys, heightCm, units } = model
 
     const [templates, setTemplates] = useState<FlowTemplate[]>()
     const [templatesError, setTemplatesError] = useState<string>()
@@ -40,15 +40,8 @@ const ModelsView: React.FC<ModelsViewProps> = ({ model, onModelChange }) => {
         )
     }, [])
 
-    const applyFlowTemplate = (key: string) => {
-        const chosen = templates
-            ?.flatMap((template) => [template, ...template.parts])
-            .find((each) => each.key === key)
-
-        if (chosen) {
-            onModelChange({ ...model, flow: chosen.flow })
-        }
-    }
+    const showFlows = ({ flowOf }: FlowTemplate, keys: string[]) =>
+        onModelChange({ ...model, flow: flowOf(keys), shownFlowKeys: keys })
 
     return (
         <div className="models">
@@ -62,32 +55,11 @@ const ModelsView: React.FC<ModelsViewProps> = ({ model, onModelChange }) => {
                     there, such as a touch on that side of the body.
                 </p>
                 <div className="models__actions">
-                    <select
-                        className="models__template"
-                        aria-label="Flow template"
-                        value=""
-                        onChange={(choice) =>
-                            applyFlowTemplate(choice.target.value)
-                        }
-                    >
-                        <option value="">Use a flow template…</option>
-                        {(templates ?? []).map(({ key, name, parts }) =>
-                            parts.length === 0 ? (
-                                <option key={key} value={key}>
-                                    {name}
-                                </option>
-                            ) : (
-                                <optgroup key={key} label={name}>
-                                    {parts.map((part) => (
-                                        <option key={part.key} value={part.key}>
-                                            {part.name}
-                                        </option>
-                                    ))}
-                                    <option value={key}>Combined</option>
-                                </optgroup>
-                            )
-                        )}
-                    </select>
+                    <FlowMenu
+                        templates={templates ?? []}
+                        shownKeys={shownFlowKeys}
+                        onShow={showFlows}
+                    />
                     {templatesError ? (
                         <p className="models__error" role="alert">
                             {templatesError}
@@ -129,14 +101,168 @@ const ModelsView: React.FC<ModelsViewProps> = ({ model, onModelChange }) => {
 
 export default ModelsView
 
+const FlowMenu: React.FC<FlowMenuProps> = ({
+    templates,
+    shownKeys,
+    onShow,
+}) => {
+    const [isOpen, setIsOpen] = useState(false)
+    const menuRef = useRef<HTMLDivElement>(null)
+    const buttonRef = useRef<HTMLButtonElement>(null)
+
+    useEffect(() => {
+        if (!isOpen) {
+            return
+        }
+
+        const closeOnPressOutside = ({ target }: PointerEvent) => {
+            if (!menuRef.current?.contains(target as Node)) {
+                setIsOpen(false)
+            }
+        }
+
+        const closeOnEscape = ({ key }: KeyboardEvent) => {
+            if (key === 'Escape') {
+                setIsOpen(false)
+                buttonRef.current?.focus()
+            }
+        }
+
+        document.addEventListener('pointerdown', closeOnPressOutside)
+        document.addEventListener('keydown', closeOnEscape)
+
+        return () => {
+            document.removeEventListener('pointerdown', closeOnPressOutside)
+            document.removeEventListener('keydown', closeOnEscape)
+        }
+    }, [isOpen])
+
+    const shownNames = templates
+        .flatMap(({ choices }) => choices)
+        .filter(({ key }) => shownKeys.includes(key))
+        .map(({ name }) => name)
+    const label = shownNames.join(' + ') || 'Use a flow template…'
+
+    return (
+        <div ref={menuRef} className="models__menu">
+            <button
+                ref={buttonRef}
+                type="button"
+                className="models__menu-button"
+                aria-label={`Flow template: ${label}`}
+                aria-haspopup="dialog"
+                aria-expanded={isOpen}
+                disabled={templates.length === 0}
+                onClick={() => setIsOpen((wasOpen) => !wasOpen)}
+            >
+                {label}
+            </button>
+            {isOpen && (
+                <div
+                    className="models__flows"
+                    role="dialog"
+                    aria-label="Flow templates"
+                >
+                    {templates.map((template) => (
+                        <FlowTemplateChoices
+                            key={template.fileName}
+                            template={template}
+                            shownKeys={shownKeys}
+                            onShow={(keys) => onShow(template, keys)}
+                        />
+                    ))}
+                </div>
+            )}
+        </div>
+    )
+}
+
+interface FlowMenuProps {
+    templates: FlowTemplate[]
+    shownKeys: string[]
+    onShow: (template: FlowTemplate, keys: string[]) => void
+}
+
+const FlowTemplateChoices: React.FC<FlowTemplateChoicesProps> = ({
+    template,
+    shownKeys,
+    onShow,
+}) => {
+    const { name, isSplit, choices } = template
+    const headingId = useId()
+
+    const shownHere = choices
+        .map(({ key }) => key)
+        .filter((key) => shownKeys.includes(key))
+    const canCombine = choices.length > 1 && shownHere.length > 0
+
+    const rows = choices.map((choice) => {
+        const isShown = shownHere.includes(choice.key)
+
+        return (
+            <div key={choice.key} className="models__flow">
+                <button
+                    type="button"
+                    className="models__flow-name"
+                    aria-pressed={isShown}
+                    onClick={() => onShow([choice.key])}
+                >
+                    {choice.name}
+                </button>
+                {canCombine && (
+                    <button
+                        type="button"
+                        className="control-button"
+                        aria-label={`${isShown ? 'Remove' : 'Add'} ${choice.name}`}
+                        onClick={() =>
+                            onShow(
+                                isShown
+                                    ? shownHere.filter(
+                                          (key) => key !== choice.key
+                                      )
+                                    : [...shownHere, choice.key]
+                            )
+                        }
+                    >
+                        {isShown ? '−' : '+'}
+                    </button>
+                )}
+            </div>
+        )
+    })
+
+    return isSplit ? (
+        <div
+            className="models__subsection"
+            role="group"
+            aria-labelledby={headingId}
+        >
+            <span id={headingId} className="models__subsection-name">
+                {name}
+            </span>
+            {rows}
+        </div>
+    ) : (
+        <>{rows}</>
+    )
+}
+
+interface FlowTemplateChoicesProps {
+    template: FlowTemplate
+    shownKeys: string[]
+    onShow: (keys: string[]) => void
+}
+
 export interface Model {
     flow: Flow
+    shownFlowKeys: string[]
     heightCm: number
     units: Units
 }
 
 export const emptyModel: Model = {
     flow: { nodes: [], edges: [] },
+    shownFlowKeys: [],
     heightCm: referenceHeightCm,
     units: 'metric',
 }
@@ -144,11 +270,14 @@ export const emptyModel: Model = {
 interface FlowChoice {
     key: string
     name: string
-    flow: Flow
 }
 
-interface FlowTemplate extends FlowChoice {
-    parts: FlowChoice[]
+interface FlowTemplate {
+    fileName: string
+    name: string
+    isSplit: boolean
+    choices: FlowChoice[]
+    flowOf: (shownKeys: string[]) => Flow
 }
 
 interface ListedFlowTemplate {
@@ -158,40 +287,52 @@ interface ListedFlowTemplate {
 
 function flowTemplateFrom(listed: ListedFlowTemplate): FlowTemplate {
     const { fileName, template } = listed
-    const { name, flow, flows } = isPlainObject(template) ? template : {}
-    const combined = flowFrom(flow)
+    const contents = isPlainObject(template) ? template : {}
+    const name = isText(contents.name) ? contents.name : fileName
+    const flow = flowFrom(contents.flow)
+    const parts = partsFrom(contents.flows, flow, fileName)
+
+    if (parts.length === 0) {
+        return {
+            fileName,
+            name,
+            isSplit: false,
+            choices: [{ key: fileName, name }],
+            flowOf: () => flow,
+        }
+    }
 
     return {
-        key: fileName,
-        name: typeof name === 'string' ? name : fileName,
-        flow: combined,
-        parts: partsFrom(flows, combined, fileName),
+        fileName,
+        name,
+        isSplit: true,
+        choices: parts,
+        flowOf: (shownKeys) =>
+            onlyStreams(
+                parts
+                    .filter(({ key }) => shownKeys.includes(key))
+                    .map(({ stream }) => stream),
+                flow
+            ),
     }
 }
 
-function partsFrom(
-    contents: unknown,
-    combined: Flow,
-    fileName: string
-): FlowChoice[] {
+function partsFrom(contents: unknown, { edges }: Flow, fileName: string) {
     return arrayOf(contents)
         .filter(isPlainObject)
         .flatMap(({ name, stream }, index) =>
-            isText(name) && isText(stream)
-                ? [
-                      {
-                          key: `${fileName}/${index}`,
-                          name,
-                          flow: onlyStream(stream, combined),
-                      },
-                  ]
+            isText(name) &&
+            isText(stream) &&
+            edges.some((edge) => edge.stream === stream)
+                ? [{ key: `${fileName}/${index}`, name, stream }]
                 : []
         )
-        .filter(({ flow }) => flow.edges.length > 0)
 }
 
-function onlyStream(stream: string, { nodes, edges }: Flow): Flow {
-    const kept = edges.filter((edge) => edge.stream === stream)
+function onlyStreams(streams: string[], { nodes, edges }: Flow): Flow {
+    const kept = edges.filter(
+        ({ stream }) => stream !== undefined && streams.includes(stream)
+    )
     const connectedIds = new Set(
         kept.flatMap(({ source, target }) => [source, target])
     )

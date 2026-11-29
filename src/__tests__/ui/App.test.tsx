@@ -126,10 +126,10 @@ export default class AppTest extends AbstractPackageTest {
                 ],
             })
         )
-        fireEvent.change(
-            screen.getByRole('combobox', { name: 'Flow template' }),
-            { target: { value: 'demo.json' } }
+        fireEvent.click(
+            screen.getByRole('button', { name: /^Flow template: / })
         )
+        fireEvent.click(screen.getByRole('button', { name: 'Demo' }))
 
         this.chooseTab('Session')
         this.chooseTab('Models')

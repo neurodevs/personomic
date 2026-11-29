@@ -1,6 +1,13 @@
 import { FakeLateralFlowGraph } from '@neurodevs/react-connectivity-graphs/build/exports.js'
 import { test, assert } from '@neurodevs/node-tdd'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import {
+    act,
+    cleanup,
+    fireEvent,
+    render,
+    screen,
+    within,
+} from '@testing-library/react'
 import React, { useState } from 'react'
 
 import FakeWebSocket from '../../../testDoubles/WebSocket/FakeWebSocket'
@@ -49,7 +56,7 @@ export default class ModelsViewTest extends AbstractPackageTest {
         this.render()
 
         const description = screen.getByText(/How a signal is thought/)
-        const menu = screen.getByRole('combobox', { name: 'Flow template' })
+        const menu = this.flowMenu
 
         assert.isTrue(
             description.nextElementSibling?.contains(menu),
@@ -77,8 +84,8 @@ export default class ModelsViewTest extends AbstractPackageTest {
         this.receiveTemplates()
 
         assert.isEqualDeep(
-            this.templateOptionNames,
-            ['Use a flow template…', 'Demo pathway', 'Second pathway'],
+            this.flowNames,
+            ['Demo pathway', 'Second pathway'],
             'Did not offer the flow templates from the folder!'
         )
     }
@@ -95,8 +102,8 @@ export default class ModelsViewTest extends AbstractPackageTest {
         ])
 
         assert.isEqualDeep(
-            this.templateOptionNames,
-            ['Use a flow template…', 'unnamed.json'],
+            this.flowNames,
+            ['unnamed.json'],
             'Did not name a template without a text name after its file!'
         )
     }
@@ -106,7 +113,7 @@ export default class ModelsViewTest extends AbstractPackageTest {
         this.render()
         this.receiveTemplates()
 
-        this.choose('Flow template', 'demo.json')
+        this.chooseFlow('Demo pathway')
 
         assert.isEqualDeep(
             this.latestModel.flow,
@@ -116,16 +123,153 @@ export default class ModelsViewTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async keepsTheFlowListClosedAtFirst() {
+        this.renderWithSplitTemplate()
+
+        assert.isTrue(
+            this.openFlowList === null,
+            'Did not keep the flow list closed at first!'
+        )
+    }
+
+    @test()
+    protected static async saysWhenNoFlowIsShown() {
+        this.renderWithSplitTemplate()
+
+        assert.isEqual(
+            this.flowMenu.textContent,
+            'Use a flow template…',
+            'Did not say when no flow is shown!'
+        )
+    }
+
+    @test()
+    protected static async namesTheShownFlowInTheMenu() {
+        this.renderWithSplitTemplate()
+        this.chooseFlow('Fast touch')
+
+        assert.isEqual(
+            this.flowMenu.textContent,
+            'Fast touch',
+            'Did not name the shown flow in the menu!'
+        )
+    }
+
+    @test()
+    protected static async namesEveryCombinedFlowInTheMenu() {
+        this.renderWithSplitTemplate()
+        this.chooseFlow('Fast touch')
+        this.chooseFlow('Add Slow touch')
+
+        assert.isEqual(
+            this.flowMenu.textContent,
+            'Slow touch + Fast touch',
+            'Did not name every combined flow in the menu!'
+        )
+    }
+
+    @test()
+    protected static async opensTheFlowListFromTheMenu() {
+        this.renderWithSplitTemplate()
+        fireEvent.click(this.flowMenu)
+
+        assert.isTrue(
+            this.openFlowList !== null,
+            'Did not open the flow list from the menu!'
+        )
+    }
+
+    @test()
+    protected static async closesTheFlowListFromTheMenu() {
+        this.renderWithSplitTemplate()
+        fireEvent.click(this.flowMenu)
+        fireEvent.click(this.flowMenu)
+
+        assert.isTrue(
+            this.openFlowList === null,
+            'Did not close the flow list from the menu!'
+        )
+    }
+
+    @test()
+    protected static async keepsTheFlowListOpenAfterAFlowIsChosen() {
+        this.renderWithSplitTemplate()
+        this.chooseFlow('Fast touch')
+
+        assert.isTrue(
+            this.openFlowList !== null,
+            'Did not keep the flow list open after choosing!'
+        )
+    }
+
+    @test()
+    protected static async closesTheFlowListOnEscape() {
+        this.renderWithSplitTemplate()
+        fireEvent.click(this.flowMenu)
+        fireEvent.keyDown(document.body, { key: 'Escape' })
+
+        assert.isTrue(
+            this.openFlowList === null,
+            'Did not close the flow list on Escape!'
+        )
+    }
+
+    @test()
+    protected static async returnsFocusToTheMenuOnEscape() {
+        this.renderWithSplitTemplate()
+        fireEvent.click(this.flowMenu)
+        fireEvent.keyDown(document.body, { key: 'Escape' })
+
+        assert.isTrue(
+            document.activeElement === this.flowMenu,
+            'Did not return focus to the menu on Escape!'
+        )
+    }
+
+    @test()
+    protected static async closesTheFlowListOnAPressOutsideIt() {
+        this.renderWithSplitTemplate()
+        fireEvent.click(this.flowMenu)
+        fireEvent.pointerDown(document.body)
+
+        assert.isTrue(
+            this.openFlowList === null,
+            'Did not close the flow list on a press outside it!'
+        )
+    }
+
+    @test()
+    protected static async keepsTheFlowListOpenOnAPressInsideIt() {
+        this.renderWithSplitTemplate()
+        fireEvent.pointerDown(this.flowList)
+
+        assert.isTrue(
+            this.openFlowList !== null,
+            'Did not keep the flow list open on a press inside it!'
+        )
+    }
+
+    @test()
+    protected static async offersNoFlowListWithoutTemplates() {
+        this.render()
+
+        this.receiveTemplates([])
+
+        assert.isTrue(
+            (this.flowMenu as HTMLButtonElement).disabled,
+            'Offered a flow list without templates!'
+        )
+    }
+
+    @test()
     protected static async listsATemplatesFlowsInTheirOwnSubsection() {
         this.renderWithSplitTemplate()
 
-        const subsection = screen.getByRole('group', { name: 'Touch' })
-
         assert.isEqualDeep(
-            [...subsection.querySelectorAll('option')].map(
-                ({ textContent }) => textContent
-            ),
-            ['Slow touch', 'Fast touch', 'Combined'],
+            within(this.subsection)
+                .getAllByRole('button')
+                .map(({ textContent }) => textContent),
+            ['Slow touch', 'Fast touch'],
             "Did not list a template's flows in their own subsection!"
         )
     }
@@ -134,11 +278,10 @@ export default class ModelsViewTest extends AbstractPackageTest {
     protected static async listsATemplateWithoutFlowsOutsideSubsections() {
         this.renderWithSplitTemplate()
 
-        const option = screen.getByRole('option', { name: 'Demo pathway' })
-
-        assert.isEqual(
-            option.parentElement?.tagName,
-            'SELECT',
+        assert.isTrue(
+            within(this.subsection).queryByRole('button', {
+                name: 'Demo pathway',
+            }) === null,
             'Did not list a template without flows outside subsections!'
         )
     }
@@ -147,30 +290,164 @@ export default class ModelsViewTest extends AbstractPackageTest {
     protected static async usesOnlyTheChosenFlowOfATemplate() {
         this.renderWithSplitTemplate()
 
-        this.chooseOption('Fast touch')
+        this.chooseFlow('Fast touch')
 
         assert.isEqualDeep(
             this.latestModel.flow,
-            {
-                nodes: this.splitFlow.nodes.filter(({ id }) => id !== 'slow'),
-                edges: this.splitFlow.edges.filter(
-                    ({ stream }) => stream === 'Fast'
-                ),
-            },
+            this.onlyStream('Fast'),
             'Did not use only the chosen flow of a template!'
         )
     }
 
     @test()
-    protected static async combinesTheFlowsOfATemplate() {
+    protected static async marksNoFlowAsShownAtFirst() {
         this.renderWithSplitTemplate()
 
-        this.chooseOption('Combined')
+        assert.isEqualDeep(
+            this.shownFlowNames,
+            [],
+            'Did not mark no flow as shown at first!'
+        )
+    }
+
+    @test()
+    protected static async marksTheChosenFlowAsShown() {
+        this.renderWithSplitTemplate()
+
+        this.chooseFlow('Fast touch')
 
         assert.isEqualDeep(
-            this.latestModel.flow,
-            this.splitFlow,
-            'Did not combine the flows of a template!'
+            this.shownFlowNames,
+            ['Fast touch'],
+            'Did not mark the chosen flow as shown!'
+        )
+    }
+
+    @test()
+    protected static async offersNoAddOrRemoveButtonsBeforeAFlowIsChosen() {
+        this.renderWithSplitTemplate()
+
+        assert.isEqualDeep(
+            this.addAndRemoveNames,
+            [],
+            'Offered add or remove buttons before a flow was chosen!'
+        )
+    }
+
+    @test()
+    protected static async offersToAddOrRemoveEveryFlowOfTheChosenSubsection() {
+        this.renderWithSplitTemplate()
+
+        this.chooseFlow('Slow touch')
+
+        assert.isEqualDeep(
+            this.addAndRemoveNames,
+            ['Remove Slow touch', 'Add Fast touch'],
+            'Did not offer to add or remove every flow of the subsection!'
+        )
+    }
+
+    @test()
+    protected static async offersNoAddOrRemoveButtonsForATemplateWithoutFlows() {
+        this.renderWithSplitTemplate()
+
+        this.chooseFlow('Demo pathway')
+
+        assert.isEqualDeep(
+            this.addAndRemoveNames,
+            [],
+            'Offered add or remove buttons for a template without flows!'
+        )
+    }
+
+    @test()
+    protected static async offersNoAddOrRemoveButtonsInASubsectionOfOneFlow() {
+        this.renderWithSplitTemplate([{ name: 'Slow touch', stream: 'Slow' }])
+
+        this.chooseFlow('Slow touch')
+
+        assert.isEqualDeep(
+            this.addAndRemoveNames,
+            [],
+            'Offered add or remove buttons in a subsection of one flow!'
+        )
+    }
+
+    @test()
+    protected static async combinesAddedFlowsInTheTemplatesOrder() {
+        this.renderWithSplitTemplate()
+        this.chooseFlow('Fast touch')
+
+        this.chooseFlow('Add Slow touch')
+
+        assert.isEqualDeep(
+            [this.latestModel.flow, this.shownFlowNames],
+            [this.splitFlow, ['Slow touch', 'Fast touch']],
+            "Did not combine added flows in the template's order!"
+        )
+    }
+
+    @test()
+    protected static async removesAFlowFromTheShownOnes() {
+        this.renderWithSplitTemplate()
+        this.chooseFlow('Fast touch')
+        this.chooseFlow('Add Slow touch')
+
+        this.chooseFlow('Remove Fast touch')
+
+        assert.isEqualDeep(
+            [this.latestModel.flow, this.shownFlowNames],
+            [this.onlyStream('Slow'), ['Slow touch']],
+            'Did not remove a flow from the shown ones!'
+        )
+    }
+
+    @test()
+    protected static async showsNothingOnceTheLastFlowIsRemoved() {
+        this.renderWithSplitTemplate()
+        this.chooseFlow('Fast touch')
+
+        this.chooseFlow('Remove Fast touch')
+
+        assert.isEqualDeep(
+            [
+                this.latestModel.flow,
+                this.shownFlowNames,
+                this.addAndRemoveNames,
+            ],
+            [emptyModel.flow, [], []],
+            'Did not show nothing once the last flow was removed!'
+        )
+    }
+
+    @test()
+    protected static async replacesCombinedFlowsWhenANameIsChosen() {
+        this.renderWithSplitTemplate()
+        this.chooseFlow('Fast touch')
+        this.chooseFlow('Add Slow touch')
+
+        this.chooseFlow('Demo pathway')
+
+        assert.isEqualDeep(
+            [this.latestModel.flow, this.shownFlowNames],
+            [this.flow, ['Demo pathway']],
+            'Did not replace combined flows when a name was chosen!'
+        )
+    }
+
+    @test()
+    protected static async remembersTheShownFlowsInTheModel() {
+        this.renderWithSplitTemplate()
+        this.chooseFlow('Fast touch')
+        cleanup()
+
+        this.render(this.latestModel)
+        this.receiveTemplates(this.splitTemplateFiles())
+
+        assert.isEqualDeep(
+            [this.shownFlowNames, this.addAndRemoveNames],
+            [['Fast touch'], ['Add Slow touch', 'Remove Fast touch']],
+            'Did not remember the shown flows in the model!'
         )
     }
 
@@ -185,8 +462,8 @@ export default class ModelsViewTest extends AbstractPackageTest {
         ])
 
         assert.isEqualDeep(
-            this.templateOptionNames,
-            ['Use a flow template…', 'Demo pathway', 'Slow touch', 'Combined'],
+            this.flowNames,
+            ['Demo pathway', 'Slow touch'],
             'Did not skip the flows of a template it could not read!'
         )
     }
@@ -196,20 +473,24 @@ export default class ModelsViewTest extends AbstractPackageTest {
         this.renderWithSplitTemplate('flows')
 
         assert.isEqualDeep(
-            this.templateOptionNames,
-            ['Use a flow template…', 'Demo pathway', 'Touch'],
+            this.flowNames,
+            ['Demo pathway', 'Touch'],
             'Did not list a template without readable flows by its name!'
         )
     }
 
-    private static renderWithSplitTemplate(
+    private static renderWithSplitTemplate(flows?: unknown) {
+        this.render()
+        this.receiveTemplates(this.splitTemplateFiles(flows))
+    }
+
+    private static splitTemplateFiles(
         flows: unknown = [
             { name: 'Slow touch', stream: 'Slow' },
             { name: 'Fast touch', stream: 'Fast' },
         ]
     ) {
-        this.render()
-        this.receiveTemplates([
+        return [
             this.templateFiles[0],
             {
                 fileName: 'touch.json',
@@ -220,12 +501,65 @@ export default class ModelsViewTest extends AbstractPackageTest {
                     flows,
                 },
             },
-        ])
+        ]
     }
 
-    private static chooseOption(name: string) {
-        const option = screen.getByRole('option', { name }) as HTMLOptionElement
-        this.choose('Flow template', option.value)
+    private static get flowMenu() {
+        return screen.getByRole('button', { name: /^Flow template: / })
+    }
+
+    private static get openFlowList() {
+        return screen.queryByRole('dialog', { name: 'Flow templates' })
+    }
+
+    private static get flowList() {
+        if (!this.openFlowList) {
+            fireEvent.click(this.flowMenu)
+        }
+
+        return this.openFlowList!
+    }
+
+    private static get subsection() {
+        assert.isTrue(this.flowList !== null, 'Did not open the flow list!')
+
+        return screen.getByRole('group', { name: 'Touch' })
+    }
+
+    private static get flowButtons() {
+        return within(this.flowList)
+            .queryAllByRole('button')
+            .filter((button) => button.hasAttribute('aria-pressed'))
+    }
+
+    private static get flowNames() {
+        return this.flowButtons.map(({ textContent }) => textContent)
+    }
+
+    private static get shownFlowNames() {
+        return this.flowButtons
+            .filter((button) => button.getAttribute('aria-pressed') === 'true')
+            .map(({ textContent }) => textContent)
+    }
+
+    private static get addAndRemoveNames() {
+        return within(this.flowList)
+            .queryAllByRole('button', { name: /^(Add|Remove) / })
+            .map((button) => button.getAttribute('aria-label'))
+    }
+
+    private static chooseFlow(name: string) {
+        fireEvent.click(within(this.flowList).getByRole('button', { name }))
+    }
+
+    private static onlyStream(stream: 'Slow' | 'Fast') {
+        const { nodes, edges } = this.splitFlow
+        const other = stream === 'Slow' ? 'fast' : 'slow'
+
+        return {
+            nodes: nodes.filter(({ id }) => id !== other),
+            edges: edges.filter((edge) => edge.stream === stream),
+        }
     }
 
     private static get splitFlow() {
@@ -268,7 +602,7 @@ export default class ModelsViewTest extends AbstractPackageTest {
             },
         ])
 
-        this.choose('Flow template', 'odd.json')
+        this.chooseFlow('Odd')
 
         assert.isEqualDeep(
             this.latestModel.flow,
@@ -386,7 +720,7 @@ export default class ModelsViewTest extends AbstractPackageTest {
                 template: { schemaVersion: 1, name: 'Grouped', flow },
             },
         ])
-        this.choose('Flow template', 'grouped.json')
+        this.chooseFlow('Grouped')
     }
 
     @test()
@@ -404,7 +738,7 @@ export default class ModelsViewTest extends AbstractPackageTest {
             },
         ])
 
-        this.choose('Flow template', 'sided.json')
+        this.chooseFlow('Sided')
 
         assert.isEqualDeep(
             this.latestModel.flow,
@@ -432,7 +766,7 @@ export default class ModelsViewTest extends AbstractPackageTest {
             },
         ])
 
-        this.choose('Flow template', 'odd.json')
+        this.chooseFlow('Odd')
 
         assert.isEqualDeep(
             this.latestModel.flow.edges,
@@ -484,7 +818,7 @@ export default class ModelsViewTest extends AbstractPackageTest {
             },
         ])
 
-        this.choose('Flow template', 'odd.json')
+        this.chooseFlow('Odd')
 
         assert.isEqualDeep(
             this.latestModel.flow,
@@ -563,7 +897,7 @@ export default class ModelsViewTest extends AbstractPackageTest {
     private static renderWithDemoFlow() {
         this.render()
         this.receiveTemplates()
-        this.choose('Flow template', 'demo.json')
+        this.chooseFlow('Demo pathway')
     }
 
     private static receiveTemplates(templates: object[] = this.templateFiles) {
@@ -636,14 +970,6 @@ export default class ModelsViewTest extends AbstractPackageTest {
         }
     }
 
-    private static get templateOptionNames() {
-        const select = screen.getByRole('combobox', {
-            name: 'Flow template',
-        }) as HTMLSelectElement
-
-        return [...select.options].map((option) => option.textContent)
-    }
-
     private static get orchestratorSocket() {
         return FakeWebSocket.instances.at(-1)!
     }
@@ -652,9 +978,9 @@ export default class ModelsViewTest extends AbstractPackageTest {
         fireEvent.click(screen.getByRole('button', { name: 'Graph settings' }))
     }
 
-    private static render() {
+    private static render(initialModel = emptyModel) {
         const Harness: React.FC = () => {
-            const [model, setModel] = useState<Model>(emptyModel)
+            const [model, setModel] = useState<Model>(initialModel)
 
             return (
                 <ModelsView
@@ -668,11 +994,5 @@ export default class ModelsViewTest extends AbstractPackageTest {
         }
 
         render(<Harness />)
-    }
-
-    private static choose(label: string, value: string) {
-        fireEvent.change(screen.getByRole('combobox', { name: label }), {
-            target: { value },
-        })
     }
 }
