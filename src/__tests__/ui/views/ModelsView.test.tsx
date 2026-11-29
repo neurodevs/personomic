@@ -116,6 +116,138 @@ export default class ModelsViewTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async listsATemplatesFlowsInTheirOwnSubsection() {
+        this.renderWithSplitTemplate()
+
+        const subsection = screen.getByRole('group', { name: 'Touch' })
+
+        assert.isEqualDeep(
+            [...subsection.querySelectorAll('option')].map(
+                ({ textContent }) => textContent
+            ),
+            ['Slow touch', 'Fast touch', 'Combined'],
+            "Did not list a template's flows in their own subsection!"
+        )
+    }
+
+    @test()
+    protected static async listsATemplateWithoutFlowsOutsideSubsections() {
+        this.renderWithSplitTemplate()
+
+        const option = screen.getByRole('option', { name: 'Demo pathway' })
+
+        assert.isEqual(
+            option.parentElement?.tagName,
+            'SELECT',
+            'Did not list a template without flows outside subsections!'
+        )
+    }
+
+    @test()
+    protected static async usesOnlyTheChosenFlowOfATemplate() {
+        this.renderWithSplitTemplate()
+
+        this.chooseOption('Fast touch')
+
+        assert.isEqualDeep(
+            this.latestModel.flow,
+            {
+                nodes: this.splitFlow.nodes.filter(({ id }) => id !== 'slow'),
+                edges: this.splitFlow.edges.filter(
+                    ({ stream }) => stream === 'Fast'
+                ),
+            },
+            'Did not use only the chosen flow of a template!'
+        )
+    }
+
+    @test()
+    protected static async combinesTheFlowsOfATemplate() {
+        this.renderWithSplitTemplate()
+
+        this.chooseOption('Combined')
+
+        assert.isEqualDeep(
+            this.latestModel.flow,
+            this.splitFlow,
+            'Did not combine the flows of a template!'
+        )
+    }
+
+    @test()
+    protected static async skipsTheFlowsOfATemplateItCannotRead() {
+        this.renderWithSplitTemplate([
+            { name: 'No stream' },
+            { name: 5, stream: 'Slow' },
+            'flow',
+            { name: 'Not in the template', stream: 'Other' },
+            { name: 'Slow touch', stream: 'Slow' },
+        ])
+
+        assert.isEqualDeep(
+            this.templateOptionNames,
+            ['Use a flow template…', 'Demo pathway', 'Slow touch', 'Combined'],
+            'Did not skip the flows of a template it could not read!'
+        )
+    }
+
+    @test()
+    protected static async listsATemplateWithoutReadableFlowsByItsName() {
+        this.renderWithSplitTemplate('flows')
+
+        assert.isEqualDeep(
+            this.templateOptionNames,
+            ['Use a flow template…', 'Demo pathway', 'Touch'],
+            'Did not list a template without readable flows by its name!'
+        )
+    }
+
+    private static renderWithSplitTemplate(
+        flows: unknown = [
+            { name: 'Slow touch', stream: 'Slow' },
+            { name: 'Fast touch', stream: 'Fast' },
+        ]
+    ) {
+        this.render()
+        this.receiveTemplates([
+            this.templateFiles[0],
+            {
+                fileName: 'touch.json',
+                template: {
+                    schemaVersion: 1,
+                    name: 'Touch',
+                    flow: this.splitFlow,
+                    flows,
+                },
+            },
+        ])
+    }
+
+    private static chooseOption(name: string) {
+        const option = screen.getByRole('option', { name }) as HTMLOptionElement
+        this.choose('Flow template', option.value)
+    }
+
+    private static get splitFlow() {
+        const node = (id: string) => ({ id, label: id, abbreviation: id })
+        const edge = (source: string, target: string, stream: string) => ({
+            id: `${source}-${target}`,
+            source,
+            target,
+            side: 'ipsilateral' as const,
+            stream,
+        })
+
+        return {
+            nodes: [node('slow'), node('fast'), node('ganglion')],
+            edges: [
+                edge('slow', 'ganglion', 'Slow'),
+                edge('fast', 'ganglion', 'Fast'),
+            ],
+        }
+    }
+
+    @test()
     protected static async skipsStructuresAndConnectionsItCannotRead() {
         this.render()
         this.receiveTemplates([

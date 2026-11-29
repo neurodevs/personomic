@@ -40,8 +40,10 @@ const ModelsView: React.FC<ModelsViewProps> = ({ model, onModelChange }) => {
         )
     }, [])
 
-    const applyFlowTemplate = (fileName: string) => {
-        const chosen = templates?.find((each) => each.fileName === fileName)
+    const applyFlowTemplate = (key: string) => {
+        const chosen = templates
+            ?.flatMap((template) => [template, ...template.parts])
+            .find((each) => each.key === key)
 
         if (chosen) {
             onModelChange({ ...model, flow: chosen.flow })
@@ -69,11 +71,22 @@ const ModelsView: React.FC<ModelsViewProps> = ({ model, onModelChange }) => {
                         }
                     >
                         <option value="">Use a flow template…</option>
-                        {(templates ?? []).map(({ fileName, name }) => (
-                            <option key={fileName} value={fileName}>
-                                {name}
-                            </option>
-                        ))}
+                        {(templates ?? []).map(({ key, name, parts }) =>
+                            parts.length === 0 ? (
+                                <option key={key} value={key}>
+                                    {name}
+                                </option>
+                            ) : (
+                                <optgroup key={key} label={name}>
+                                    {parts.map((part) => (
+                                        <option key={part.key} value={part.key}>
+                                            {part.name}
+                                        </option>
+                                    ))}
+                                    <option value={key}>Combined</option>
+                                </optgroup>
+                            )
+                        )}
                     </select>
                     {templatesError ? (
                         <p className="models__error" role="alert">
@@ -128,10 +141,14 @@ export const emptyModel: Model = {
     units: 'metric',
 }
 
-interface FlowTemplate {
-    fileName: string
+interface FlowChoice {
+    key: string
     name: string
     flow: Flow
+}
+
+interface FlowTemplate extends FlowChoice {
+    parts: FlowChoice[]
 }
 
 interface ListedFlowTemplate {
@@ -139,13 +156,49 @@ interface ListedFlowTemplate {
     template: unknown
 }
 
-function flowTemplateFrom({ fileName, template }: ListedFlowTemplate) {
-    const { name, flow } = isPlainObject(template) ? template : {}
+function flowTemplateFrom(listed: ListedFlowTemplate): FlowTemplate {
+    const { fileName, template } = listed
+    const { name, flow, flows } = isPlainObject(template) ? template : {}
+    const combined = flowFrom(flow)
 
     return {
-        fileName,
+        key: fileName,
         name: typeof name === 'string' ? name : fileName,
-        flow: flowFrom(flow),
+        flow: combined,
+        parts: partsFrom(flows, combined, fileName),
+    }
+}
+
+function partsFrom(
+    contents: unknown,
+    combined: Flow,
+    fileName: string
+): FlowChoice[] {
+    return arrayOf(contents)
+        .filter(isPlainObject)
+        .flatMap(({ name, stream }, index) =>
+            isText(name) && isText(stream)
+                ? [
+                      {
+                          key: `${fileName}/${index}`,
+                          name,
+                          flow: onlyStream(stream, combined),
+                      },
+                  ]
+                : []
+        )
+        .filter(({ flow }) => flow.edges.length > 0)
+}
+
+function onlyStream(stream: string, { nodes, edges }: Flow): Flow {
+    const kept = edges.filter((edge) => edge.stream === stream)
+    const connectedIds = new Set(
+        kept.flatMap(({ source, target }) => [source, target])
+    )
+
+    return {
+        nodes: nodes.filter(({ id }) => connectedIds.has(id)),
+        edges: kept,
     }
 }
 
