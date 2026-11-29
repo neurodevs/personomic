@@ -582,6 +582,196 @@ export default class ModelsViewTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async listsTemplatesOfTheSameSectionTogether() {
+        this.renderSections()
+
+        assert.isEqualDeep(
+            within(this.flowList)
+                .getAllByRole('group')
+                .map((group) => [
+                    group.firstElementChild?.textContent,
+                    ...within(group)
+                        .getAllByRole('button')
+                        .map(({ textContent }) => textContent),
+                ]),
+            [['Senses', 'Tilt', 'Cold']],
+            'Did not list templates of the same section together!'
+        )
+    }
+
+    @test()
+    protected static async listsASectionWhereItsFirstTemplateWas() {
+        this.renderSections()
+
+        assert.isEqualDeep(
+            this.flowNames,
+            ['Tilt', 'Cold', 'Demo pathway'],
+            'Did not list a section where its first template was!'
+        )
+    }
+
+    @test()
+    protected static async usesOnlyTheChosenTemplateOfASection() {
+        this.renderSections()
+
+        this.chooseFlow('Cold')
+
+        assert.isEqualDeep(
+            this.latestModel.flow,
+            this.coldFlow,
+            'Did not use only the chosen template of a section!'
+        )
+    }
+
+    @test()
+    protected static async offersToCombineTemplatesOfASection() {
+        this.renderSections()
+
+        this.chooseFlow('Cold')
+
+        assert.isEqualDeep(
+            this.addAndRemoveNames,
+            ['Add Tilt', 'Remove Cold'],
+            'Did not offer to combine templates of a section!'
+        )
+    }
+
+    @test()
+    protected static async combinesStructuresOfASectionByGroup() {
+        this.combineSection()
+
+        assert.isEqualDeep(
+            this.latestModel.flow.nodes.map(({ id, group }) => [id, group]),
+            [
+                ['ear', 'Labyrinth'],
+                ['nose', 'Nose'],
+                ['scarpa', 'Ganglia'],
+                ['tg', 'Ganglia'],
+                ['relay', 'Relays'],
+                ['pivc', 'Cortex'],
+                ['idd', 'Cortex'],
+            ],
+            'Did not combine structures of a section by group!'
+        )
+    }
+
+    @test()
+    protected static async combinesConnectionsOfASection() {
+        this.combineSection()
+
+        assert.isEqualDeep(
+            this.latestModel.flow.edges,
+            [...this.tiltFlow.edges, ...this.coldFlow.edges],
+            'Did not combine connections of a section!'
+        )
+    }
+
+    @test()
+    protected static async drawsStructuresAndConnectionsSharedInASectionOnce() {
+        this.renderSections(this.tiltFlow)
+
+        this.chooseFlow('Cold')
+        this.chooseFlow('Add Tilt')
+
+        assert.isEqualDeep(
+            this.latestModel.flow,
+            this.tiltFlow,
+            'Did not draw what is shared in a section once!'
+        )
+    }
+
+    @test()
+    protected static async ignoresASectionItCannotRead() {
+        this.renderSections(this.coldFlow, 7)
+
+        assert.isEqual(
+            within(this.flowList).queryAllByRole('group').length,
+            0,
+            'Did not ignore a section it could not read!'
+        )
+    }
+
+    @test()
+    protected static async combinesStructuresBelowTheSharedOneTheyLeadTo() {
+        this.renderSections(
+            this.chainOf([
+                ['nose', 'Nose'],
+                ['idfa', 'Cortex'],
+                ['idd', 'Cortex'],
+            ])
+        )
+
+        this.chooseFlow('Cold')
+        this.chooseFlow('Add Tilt')
+
+        assert.isEqualDeep(
+            this.latestModel.flow.nodes
+                .filter(({ group }) => group === 'Cortex')
+                .map(({ id }) => id),
+            ['pivc', 'idfa', 'idd'],
+            'Did not combine structures below the shared one they lead to!'
+        )
+    }
+
+    private static combineSection() {
+        this.renderSections()
+        this.chooseFlow('Cold')
+        this.chooseFlow('Add Tilt')
+    }
+
+    private static renderSections(
+        coldFlow = this.coldFlow,
+        section: unknown = 'Senses'
+    ) {
+        const file = (name: string, flow: unknown) => ({
+            fileName: `${name}.json`,
+            template: { schemaVersion: 1, name, section, flow },
+        })
+
+        this.render()
+        this.receiveTemplates([
+            file('Tilt', this.tiltFlow),
+            this.templateFiles[0],
+            file('Cold', coldFlow),
+        ])
+    }
+
+    private static get tiltFlow() {
+        return this.chainOf([
+            ['ear', 'Labyrinth'],
+            ['scarpa', 'Ganglia'],
+            ['pivc', 'Cortex'],
+            ['idd', 'Cortex'],
+        ])
+    }
+
+    private static get coldFlow() {
+        return this.chainOf([
+            ['nose', 'Nose'],
+            ['tg', 'Ganglia'],
+            ['relay', 'Relays'],
+            ['idd', 'Cortex'],
+        ])
+    }
+
+    private static chainOf(structures: [string, string][]) {
+        return {
+            nodes: structures.map(([id, group]) => ({
+                id,
+                label: id,
+                abbreviation: id,
+                group,
+            })),
+            edges: structures.slice(1).map(([target], index) => ({
+                id: `${structures[index][0]}-${target}`,
+                source: structures[index][0],
+                target,
+                side: 'ipsilateral' as const,
+            })),
+        }
+    }
+
+    @test()
     protected static async skipsStructuresAndConnectionsItCannotRead() {
         this.render()
         this.receiveTemplates([

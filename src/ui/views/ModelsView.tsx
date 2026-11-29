@@ -21,7 +21,7 @@ export interface ModelsViewProps {
 const ModelsView: React.FC<ModelsViewProps> = ({ model, onModelChange }) => {
     const { flow, shownFlowKeys, heightCm, units } = model
 
-    const [templates, setTemplates] = useState<FlowTemplate[]>()
+    const [sections, setSections] = useState<FlowSection[]>()
     const [templatesError, setTemplatesError] = useState<string>()
 
     useEffect(() => {
@@ -30,17 +30,17 @@ const ModelsView: React.FC<ModelsViewProps> = ({ model, onModelChange }) => {
             {
                 onReply: ({ error, templates: listed = [] }) => {
                     setTemplatesError(error)
-                    setTemplates(listed.map(flowTemplateFrom))
+                    setSections(sectionsFrom(listed.map(flowTemplateFrom)))
                 },
                 onUnreachable: () => {
                     setTemplatesError(orchestratorUnreachableMessage)
-                    setTemplates([])
+                    setSections([])
                 },
             }
         )
     }, [])
 
-    const showFlows = ({ flowOf }: FlowTemplate, keys: string[]) =>
+    const showFlows = ({ flowOf }: FlowSection, keys: string[]) =>
         onModelChange({ ...model, flow: flowOf(keys), shownFlowKeys: keys })
 
     return (
@@ -56,7 +56,7 @@ const ModelsView: React.FC<ModelsViewProps> = ({ model, onModelChange }) => {
                 </p>
                 <div className="models__actions">
                     <FlowMenu
-                        templates={templates ?? []}
+                        sections={sections ?? []}
                         shownKeys={shownFlowKeys}
                         onShow={showFlows}
                     />
@@ -65,7 +65,7 @@ const ModelsView: React.FC<ModelsViewProps> = ({ model, onModelChange }) => {
                             {templatesError}
                         </p>
                     ) : (
-                        templates?.length === 0 && (
+                        sections?.length === 0 && (
                             <span className="models__hint">
                                 Add flow templates as JSON files in
                                 ~/Personomic/Models.
@@ -101,11 +101,7 @@ const ModelsView: React.FC<ModelsViewProps> = ({ model, onModelChange }) => {
 
 export default ModelsView
 
-const FlowMenu: React.FC<FlowMenuProps> = ({
-    templates,
-    shownKeys,
-    onShow,
-}) => {
+const FlowMenu: React.FC<FlowMenuProps> = ({ sections, shownKeys, onShow }) => {
     const [isOpen, setIsOpen] = useState(false)
     const menuRef = useRef<HTMLDivElement>(null)
     const buttonRef = useRef<HTMLButtonElement>(null)
@@ -137,7 +133,7 @@ const FlowMenu: React.FC<FlowMenuProps> = ({
         }
     }, [isOpen])
 
-    const shownNames = templates
+    const shownNames = sections
         .flatMap(({ choices }) => choices)
         .filter(({ key }) => shownKeys.includes(key))
         .map(({ name }) => name)
@@ -155,7 +151,7 @@ const FlowMenu: React.FC<FlowMenuProps> = ({
                 aria-label={`Flow template: ${label}`}
                 aria-haspopup="dialog"
                 aria-expanded={isOpen}
-                disabled={templates.length === 0}
+                disabled={sections.length === 0}
                 onClick={() => setIsOpen((wasOpen) => !wasOpen)}
             >
                 {label}
@@ -166,12 +162,12 @@ const FlowMenu: React.FC<FlowMenuProps> = ({
                     role="dialog"
                     aria-label="Flow templates"
                 >
-                    {templates.map((template) => (
-                        <FlowTemplateChoices
-                            key={template.fileName}
-                            template={template}
+                    {sections.map((section) => (
+                        <FlowSectionChoices
+                            key={section.key}
+                            section={section}
                             shownKeys={shownKeys}
-                            onShow={(keys) => onShow(template, keys)}
+                            onShow={(keys) => onShow(section, keys)}
                         />
                     ))}
                 </div>
@@ -181,17 +177,17 @@ const FlowMenu: React.FC<FlowMenuProps> = ({
 }
 
 interface FlowMenuProps {
-    templates: FlowTemplate[]
+    sections: FlowSection[]
     shownKeys: string[]
-    onShow: (template: FlowTemplate, keys: string[]) => void
+    onShow: (section: FlowSection, keys: string[]) => void
 }
 
-const FlowTemplateChoices: React.FC<FlowTemplateChoicesProps> = ({
-    template,
+const FlowSectionChoices: React.FC<FlowSectionChoicesProps> = ({
+    section,
     shownKeys,
     onShow,
 }) => {
-    const { name, isSplit, choices } = template
+    const { name, choices } = section
     const headingId = useId()
 
     const shownHere = choices
@@ -234,7 +230,7 @@ const FlowTemplateChoices: React.FC<FlowTemplateChoicesProps> = ({
         )
     })
 
-    return isSplit ? (
+    return name !== undefined ? (
         <div
             className="models__subsection"
             role="group"
@@ -250,8 +246,8 @@ const FlowTemplateChoices: React.FC<FlowTemplateChoicesProps> = ({
     )
 }
 
-interface FlowTemplateChoicesProps {
-    template: FlowTemplate
+interface FlowSectionChoicesProps {
+    section: FlowSection
     shownKeys: string[]
     onShow: (keys: string[]) => void
 }
@@ -275,10 +271,16 @@ interface FlowChoice {
     name: string
 }
 
+interface FlowSection {
+    key: string
+    name?: string
+    choices: FlowChoice[]
+    flowOf: (shownKeys: string[]) => Flow
+}
+
 interface FlowTemplate {
     fileName: string
-    name: string
-    isSplit: boolean
+    section?: string
     choices: FlowChoice[]
     flowOf: (shownKeys: string[]) => Flow
 }
@@ -294,12 +296,12 @@ function flowTemplateFrom(listed: ListedFlowTemplate): FlowTemplate {
     const name = isText(contents.name) ? contents.name : fileName
     const flow = flowFrom(contents.flow)
     const parts = partsFrom(contents.flows, flow, fileName)
+    const section = isText(contents.section) ? contents.section : undefined
 
     if (parts.length === 0) {
         return {
             fileName,
-            name,
-            isSplit: false,
+            section,
             choices: [{ key: fileName, name }],
             flowOf: () => flow,
         }
@@ -307,8 +309,7 @@ function flowTemplateFrom(listed: ListedFlowTemplate): FlowTemplate {
 
     return {
         fileName,
-        name,
-        isSplit: true,
+        section: section ?? name,
         choices: parts,
         flowOf: (shownKeys) =>
             onlyStreams(
@@ -318,6 +319,76 @@ function flowTemplateFrom(listed: ListedFlowTemplate): FlowTemplate {
                 flow
             ),
     }
+}
+
+function sectionsFrom(templates: FlowTemplate[]): FlowSection[] {
+    const keyOf = ({ section, fileName }: FlowTemplate) =>
+        section === undefined ? `file ${fileName}` : `section ${section}`
+
+    return [...new Set(templates.map(keyOf))].map((key) => {
+        const members = templates.filter((each) => keyOf(each) === key)
+
+        return {
+            key,
+            name: members[0].section,
+            choices: members.flatMap(({ choices }) => choices),
+            flowOf: (shownKeys) =>
+                members
+                    .filter(({ choices }) =>
+                        choices.some((choice) => shownKeys.includes(choice.key))
+                    )
+                    .map(({ flowOf }) => flowOf(shownKeys))
+                    .reduce(combineFlows, { nodes: [], edges: [] }),
+        }
+    })
+}
+
+function combineFlows(first: Flow, second: Flow): Flow {
+    if (first.nodes.length === 0) {
+        return second
+    }
+
+    const nodes = withoutRepeats([...first.nodes, ...second.nodes])
+    const groups = mergeOrders(groupsOf(first), groupsOf(second))
+
+    return {
+        nodes: groups.flatMap((group) =>
+            mergeOrders(idsIn(group, first), idsIn(group, second)).flatMap(
+                (id) =>
+                    nodes.filter(
+                        (node) => node.id === id && node.group === group
+                    )
+            )
+        ),
+        edges: withoutRepeats([...first.edges, ...second.edges]),
+    }
+}
+
+function mergeOrders<Item>(first: Item[], second: Item[]) {
+    return second.reduceRight<Item[]>((merged, item, index) => {
+        if (merged.includes(item)) {
+            return merged
+        }
+
+        const isLast = index === second.length - 1
+        const place = isLast ? merged.length : merged.indexOf(second[index + 1])
+
+        return merged.toSpliced(place, 0, item)
+    }, first)
+}
+
+function groupsOf({ nodes }: Flow) {
+    return [...new Set(nodes.map(({ group }) => group))]
+}
+
+function idsIn(group: string | undefined, { nodes }: Flow) {
+    return nodes.filter((node) => node.group === group).map(({ id }) => id)
+}
+
+function withoutRepeats<Item extends { id: string }>(items: Item[]) {
+    return items.filter(
+        ({ id }, index) => items.findIndex((item) => item.id === id) === index
+    )
 }
 
 function partsFrom(contents: unknown, { edges }: Flow, fileName: string) {
