@@ -659,7 +659,7 @@ export default class ModelsViewTest extends AbstractPackageTest {
         })
         this.renderSections(
             leveled([
-                ['m1', 'H1', 'Cingulate, prefrontal & motor cortex'],
+                ['m1', 'H1', 'Cerebral cortex'],
                 ['sp5c', 'Inputs', 'Spinal & brainstem relays'],
                 ['toes', 'Outputs', 'Muscles'],
             ])
@@ -673,11 +673,36 @@ export default class ModelsViewTest extends AbstractPackageTest {
             [
                 ['toes', 'Muscles'],
                 ['sp5c', 'Spinal & brainstem relays'],
-                ['m1', 'Cingulate, prefrontal & motor cortex'],
+                ['m1', 'Cerebral cortex'],
                 ['skin', undefined],
                 ['cord', undefined],
             ],
             'Did not order and group combined structures by level!'
+        )
+    }
+
+    @test()
+    protected static async placesCerebralCortexAboveTheBasalGanglia() {
+        const flow = this.chainOf([
+            ['ofc', 'A'],
+            ['putamen', 'B'],
+        ])
+        const levels = ['Cerebral cortex', 'Basal ganglia & amygdala']
+        this.renderSections({
+            ...flow,
+            nodes: flow.nodes.map((node, index) => ({
+                ...node,
+                level: levels[index],
+            })),
+        })
+
+        this.chooseFlow('Cold')
+        this.chooseFlow('Add Demo pathway')
+
+        assert.isEqualDeep(
+            this.latestModel.flow.nodes.slice(0, 2).map(({ id }) => id),
+            ['putamen', 'ofc'],
+            'Did not place cerebral cortex above the basal ganglia!'
         )
     }
 

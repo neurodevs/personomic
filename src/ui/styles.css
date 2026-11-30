@@ -3221,6 +3221,15 @@ input.event-markers__name,
   font-weight: 600;
 }
 
+.signal-flow__tooltip-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .signal-flow__tooltip-details {
   display: grid;
   grid-template-columns: auto 1fr;
@@ -3534,6 +3543,7 @@ input.event-markers__name,
   display: block;
 }
 
+.signal-flow__setting--stacked,
 .signal-flow__setting:has(> .signal-flow__start-line) {
   flex-direction: column;
   align-items: flex-start;

@@ -6,6 +6,7 @@ import {
     LateralizedEdge,
     SimpleNode,
 } from '@neurodevs/react-connectivity-graphs/build/exports.js'
+import { Edge } from '@xyflow/react'
 import React, { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { SettingsIcon } from './DevicePanel'
@@ -47,6 +48,8 @@ const SignalFlowGraph: React.FC<SignalFlowGraphProps> = ({
         () => (showsReciprocals ? flow : withoutReciprocals(flow)),
         [flow, showsReciprocals]
     )
+    const [collapsedGroups, setCollapsedGroups] = useState<string[]>([])
+    const collapsibleGroups = groupsOfSeveral(shownFlow)
     const [hovered, setHovered] = useState<HoveredConnection>()
 
     const drawn = useMemo(
@@ -61,13 +64,21 @@ const SignalFlowGraph: React.FC<SignalFlowGraphProps> = ({
             return next
         })
 
+    const toggleGroup = (group: string) =>
+        setCollapsedGroups((previous) =>
+            previous.includes(group)
+                ? previous.filter((each) => each !== group)
+                : [...previous, group]
+        )
+
     if (nodes.length === 0) {
         return null
     }
 
-    const hoveredConnection = hovered
-        ? edges.find(({ id }) => id === hovered.connectionId)
-        : undefined
+    const hoveredConnections = (hovered?.connectionIds ?? []).flatMap(
+        (connectionId) => edges.find(({ id }) => id === connectionId) ?? []
+    )
+    const [hoveredConnection] = hoveredConnections
 
     const showHoveredConnection: LateralFlowGraphProps['onEdgeMouseEnter'] = (
         event,
@@ -75,11 +86,12 @@ const SignalFlowGraph: React.FC<SignalFlowGraphProps> = ({
     ) => {
         const card = cardRef.current?.getBoundingClientRect()
 
+        const { mergedEdgeIds: drawnIds = [edge.id] } = edge as MergeableEdge
         const x = event.clientX - (card?.left ?? 0)
 
         setHovered({
-            connectionId: connectionIdOf(edge.id),
-            targetSide: targetSideOf(edge.id),
+            connectionIds: drawnIds.map(connectionIdOf),
+            targetSide: targetSideOf(drawnIds[0]),
             x,
             y: event.clientY - (card?.top ?? 0),
             opensLeftward: !!card?.width && x > card.width / 2,
@@ -162,6 +174,26 @@ const SignalFlowGraph: React.FC<SignalFlowGraphProps> = ({
                                 </div>
                             ))}
                         </fieldset>
+                        {collapsibleGroups.length > 0 && (
+                            <fieldset className="signal-flow__setting signal-flow__setting--stacked">
+                                <legend>Show each structure in</legend>
+                                {collapsibleGroups.map((group) => (
+                                    <label
+                                        key={group}
+                                        className="signal-flow__choice"
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            checked={
+                                                !collapsedGroups.includes(group)
+                                            }
+                                            onChange={() => toggleGroup(group)}
+                                        />
+                                        {group}
+                                    </label>
+                                ))}
+                            </fieldset>
+                        )}
                         {hasGroups && (
                             <label className="signal-flow__choice signal-flow__setting">
                                 <input
@@ -240,22 +272,31 @@ const SignalFlowGraph: React.FC<SignalFlowGraphProps> = ({
                     nodes={drawn.nodes}
                     edges={drawn.edges}
                     showsGroups={showsGroups}
+                    collapsedGroups={collapsedGroups}
                     onEdgeMouseEnter={showHoveredConnection}
                     onEdgeMouseLeave={() => setHovered(undefined)}
                 />
                 {hovered && hoveredConnection && (
-                    <ConnectionTooltip
-                        hovered={hovered}
-                        details={detailsOf(
-                            {
-                                connection: hoveredConnection,
-                                targetSide: hovered.targetSide,
-                            },
-                            nodes,
-                            heightCm,
-                            units
+                    <ConnectionTooltip hovered={hovered}>
+                        {hoveredConnections.length > 1 ? (
+                            <MergedConnections
+                                connections={hoveredConnections}
+                                nodes={nodes}
+                            />
+                        ) : (
+                            <ConnectionDetails
+                                details={detailsOf(
+                                    {
+                                        connection: hoveredConnection,
+                                        targetSide: hovered.targetSide,
+                                    },
+                                    nodes,
+                                    heightCm,
+                                    units
+                                )}
+                            />
                         )}
-                    />
+                    </ConnectionTooltip>
                 )}
             </div>
             {hasLengths(flow) && (
@@ -1550,8 +1591,10 @@ export function hasLengths(flow: Flow) {
     return flow.edges.some(({ lengthCm }) => lengthCm !== undefined)
 }
 
+type MergeableEdge = Edge & { mergedEdgeIds?: string[] }
+
 interface HoveredConnection {
-    connectionId: string
+    connectionIds: string[]
     targetSide: Side
     x: number
     y: number
@@ -1560,7 +1603,7 @@ interface HoveredConnection {
 
 const ConnectionTooltip: React.FC<ConnectionTooltipProps> = ({
     hovered,
-    details,
+    children,
 }) => {
     const { x, y, opensLeftward } = hovered
     const cursorGap = 14
@@ -1584,7 +1627,7 @@ const ConnectionTooltip: React.FC<ConnectionTooltipProps> = ({
                 cardHeight: card.clientHeight,
             }),
         })
-    }, [x, y, opensLeftward, details])
+    }, [x, y, opensLeftward, children])
 
     return (
         <div
@@ -1602,31 +1645,73 @@ const ConnectionTooltip: React.FC<ConnectionTooltipProps> = ({
                 top: y + cursorGap,
             }}
         >
-            <dl className="signal-flow__tooltip-details">
-                {details.map(([label, value], index) => (
-                    <div
-                        key={index}
-                        className={
-                            label === 'Fiber'
-                                ? 'signal-flow__tooltip-row signal-flow__tooltip-row--fiber'
-                                : 'signal-flow__tooltip-row'
-                        }
-                    >
-                        <dt>{label}</dt>
-                        <dd>
-                            {label === 'Target' && '→ '}
-                            {structureLabels.includes(label) ? (
-                                <strong>{value}</strong>
-                            ) : (
-                                value
-                            )}
-                        </dd>
-                    </div>
-                ))}
-            </dl>
+            {children}
         </div>
     )
 }
+
+const ConnectionDetails: React.FC<ConnectionDetailsProps> = ({ details }) => (
+    <dl className="signal-flow__tooltip-details">
+        {details.map(([label, value], index) => (
+            <div
+                key={index}
+                className={
+                    label === 'Fiber'
+                        ? 'signal-flow__tooltip-row signal-flow__tooltip-row--fiber'
+                        : 'signal-flow__tooltip-row'
+                }
+            >
+                <dt>{label}</dt>
+                <dd>
+                    {label === 'Target' && '→ '}
+                    {structureLabels.includes(label) ? (
+                        <strong>{value}</strong>
+                    ) : (
+                        value
+                    )}
+                </dd>
+            </div>
+        ))}
+    </dl>
+)
+
+interface ConnectionDetailsProps {
+    details: [string, string][]
+}
+
+const MergedConnections: React.FC<MergedConnectionsProps> = ({
+    connections,
+    nodes,
+}) => {
+    const abbreviationOf = (id: string) =>
+        nodes.find((node) => node.id === id)?.abbreviation ?? id
+    const listed = connections.slice(0, maxListedConnections)
+    const unlistedCount = connections.length - listed.length
+
+    return (
+        <>
+            <div className="signal-flow__tooltip-title">
+                {connections.length} connections
+            </div>
+            <ul className="signal-flow__tooltip-list">
+                {listed.map(({ id, source, target, side }) => (
+                    <li key={id}>
+                        {abbreviationOf(source)} → {abbreviationOf(target)}
+                        {side === 'ipsilateral' ? '' : ` ${sideTexts[side]}`}
+                    </li>
+                ))}
+                {unlistedCount > 0 && <li>and {unlistedCount} more</li>}
+            </ul>
+        </>
+    )
+}
+
+interface MergedConnectionsProps {
+    connections: Connection[]
+    nodes: SimpleNode[]
+}
+
+const maxListedConnections = 12
 
 function shiftIntoCard(tooltip: {
     left: number
@@ -1663,7 +1748,7 @@ const structureLabels = ['Source', 'Target']
 
 interface ConnectionTooltipProps {
     hovered: HoveredConnection
-    details: [string, string][]
+    children: React.ReactNode
 }
 
 function connectionIdOf(drawnId: string) {
@@ -1920,6 +2005,14 @@ function carriesStream(connection: Connection, stream?: string) {
         connection.stream === undefined ||
         stream === undefined ||
         [connection.stream].flat().includes(stream)
+    )
+}
+
+function groupsOfSeveral({ nodes }: Flow) {
+    const groups = nodes.flatMap(({ group }) => group ?? [])
+
+    return [...new Set(groups)].filter(
+        (group) => groups.indexOf(group) !== groups.lastIndexOf(group)
     )
 }
 

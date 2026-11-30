@@ -2807,6 +2807,185 @@ export default class SignalFlowGraphTest extends AbstractPackageTest {
         }
     }
 
+    @test()
+    protected static async offersToShowEachStructureOfEveryGroupOfSeveral() {
+        render(<SignalFlowGraph flow={this.groupedFlow} />)
+        this.openSettings()
+
+        assert.isEqualDeep(
+            this.groupToggleNames,
+            ['Receptors'],
+            'Did not offer to show each structure of every group of several!'
+        )
+    }
+
+    @test()
+    protected static async offersNoGroupListWithoutGroups() {
+        render(<SignalFlowGraph flow={this.flow} />)
+        this.openSettings()
+
+        assert.isEqualDeep(
+            screen.queryAllByRole('group', { name: 'Show each structure in' })
+                .length,
+            0,
+            'Offered a group list without groups!'
+        )
+    }
+
+    @test()
+    protected static async collapsesNoGroupsAtFirst() {
+        render(<SignalFlowGraph flow={this.groupedFlow} />)
+        this.openSettings()
+
+        assert.isEqualDeep(
+            [
+                this.groupToggle('Receptors').checked,
+                lastFakeLateralFlowGraphProps?.collapsedGroups,
+            ],
+            [true, []],
+            'Collapsed a group at first!'
+        )
+    }
+
+    @test()
+    protected static async collapsesAGroupWhenTurnedOff() {
+        render(<SignalFlowGraph flow={this.groupedFlow} />)
+        this.openSettings()
+        fireEvent.click(this.groupToggle('Receptors'))
+
+        assert.isEqualDeep(
+            [
+                this.groupToggle('Receptors').checked,
+                lastFakeLateralFlowGraphProps?.collapsedGroups,
+            ],
+            [false, ['Receptors']],
+            'Did not collapse a group when turned off!'
+        )
+    }
+
+    @test()
+    protected static async expandsAGroupWhenTurnedBackOn() {
+        render(<SignalFlowGraph flow={this.groupedFlow} />)
+        this.openSettings()
+        fireEvent.click(this.groupToggle('Receptors'))
+        fireEvent.click(this.groupToggle('Receptors'))
+
+        assert.isEqualDeep(
+            lastFakeLateralFlowGraphProps?.collapsedGroups,
+            [],
+            'Did not expand a group when turned back on!'
+        )
+    }
+
+    @test()
+    protected static async keepsOfferingACollapsedGroup() {
+        render(<SignalFlowGraph flow={this.groupedFlow} />)
+        this.openSettings()
+        fireEvent.click(this.groupToggle('Receptors'))
+
+        assert.isEqualDeep(
+            this.groupToggleNames,
+            ['Receptors'],
+            'Did not keep offering a collapsed group!'
+        )
+    }
+
+    @test()
+    protected static async keepsEveryStructureForTheGraphToCollapse() {
+        render(<SignalFlowGraph flow={this.groupedFlow} />)
+        this.openSettings()
+        fireEvent.click(this.groupToggle('Receptors'))
+
+        assert.isEqualDeep(
+            lastFakeLateralFlowGraphProps?.nodes.length,
+            3,
+            'Did not keep every structure for the graph to collapse!'
+        )
+    }
+
+    @test()
+    protected static async listsTheConnectionsOfAMergedOne() {
+        render(<SignalFlowGraph flow={this.chainFlow} />)
+        this.hoverMerged(['in-left-left', 'up-left-right'])
+
+        assert.isEqualDeep(
+            this.mergedLines,
+            ['2 connections', 'R → Re', 'Re → Cx crosses midline'],
+            'Did not list the connections of a merged one!'
+        )
+    }
+
+    @test()
+    protected static async showsTheDetailsOfALoneMergedConnection() {
+        render(<SignalFlowGraph flow={this.chainFlow} />)
+        this.hoverMerged(['in-left-left'])
+
+        assert.isEqualDeep(
+            this.tooltipLines[0],
+            'Source: Receptor',
+            'Did not show the details of a lone merged connection!'
+        )
+    }
+
+    @test()
+    protected static async listsOnlySoManyConnectionsOfAMergedOne() {
+        const ids = Array.from({ length: 15 }, (_, index) => `e${index}`)
+        const flow = this.flowThrough(
+            ...ids.map((id): [string, string, string, 'ipsilateral'] => [
+                id,
+                `a${id}`,
+                'b',
+                'ipsilateral',
+            ])
+        )
+        render(<SignalFlowGraph flow={flow} />)
+        this.hoverMerged(ids.map((id) => `${id}-left-left`))
+
+        assert.isEqualDeep(
+            [
+                this.mergedLines.length,
+                this.mergedLines.at(0),
+                this.mergedLines.at(-1),
+            ],
+            [14, '15 connections', 'and 3 more'],
+            'Did not list only so many connections of a merged one!'
+        )
+    }
+
+    private static get groupToggleNames() {
+        const group = screen.getByRole('group', {
+            name: 'Show each structure in',
+        })
+
+        return within(group)
+            .getAllByRole('checkbox')
+            .map((box) => box.parentElement?.textContent)
+    }
+
+    private static groupToggle(name: string) {
+        return screen.getByRole('checkbox', { name }) as HTMLInputElement
+    }
+
+    private static hoverMerged(mergedEdgeIds: string[]) {
+        act(() => {
+            lastFakeLateralFlowGraphProps?.onEdgeMouseEnter?.(
+                { clientX: 0, clientY: 0 } as React.MouseEvent,
+                {
+                    id: 'merged-a-left>b-right',
+                    mergedEdgeIds,
+                } as unknown as Edge
+            )
+        })
+    }
+
+    private static get mergedLines() {
+        return [...screen.getByRole('tooltip').children].flatMap((child) =>
+            child.children.length > 0
+                ? [...child.children].map(({ textContent }) => textContent)
+                : [child.textContent]
+        )
+    }
+
     private static get callosalFlow() {
         return this.flowThrough(
             ['in', 's1', 's2', 'ipsilateral'],

@@ -388,9 +388,7 @@ const levels = [
     'Spinal & brainstem relays',
     'Thalamus',
     'Basal ganglia & amygdala',
-    'Sensory cortex',
-    'Insular cortex',
-    'Cingulate, prefrontal & motor cortex',
+    'Cerebral cortex',
 ]
 
 function mergeOrders<Item>(first: Item[], second: Item[]) {
