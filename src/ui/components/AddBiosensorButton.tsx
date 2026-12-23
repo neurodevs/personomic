@@ -1,27 +1,36 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 
 import displayNameOf from '../../functions/displayNameOf'
 import familyOf from '../../functions/familyOf'
 
 export interface AddBiosensorButtonProps {
     names: readonly string[]
+    addableNames?: readonly string[]
+    counts?: Readonly<Record<string, number>>
     onAdd: (name: string) => void
+    onRemove?: (name: string) => void
 }
 
 const AddBiosensorButton: React.FC<AddBiosensorButtonProps> = (
     props: AddBiosensorButtonProps
 ) => {
-    const { names, onAdd } = props
+    const { names, addableNames = names, counts = {}, onAdd, onRemove } = props
 
     const [isOpen, setIsOpen] = useState(false)
+    const containerRef = useRef<HTMLDivElement>(null)
 
-    const add = (name: string) => {
-        onAdd(name)
-        setIsOpen(false)
-    }
+    useEffect(() => {
+        if (!isOpen) {
+            return undefined
+        }
+
+        return closeOnEscapeOrClickOutside(containerRef.current!, () =>
+            setIsOpen(false)
+        )
+    }, [isOpen])
 
     return (
-        <div className="add-biosensor">
+        <div className="add-biosensor" ref={containerRef}>
             <button
                 type="button"
                 className="add-biosensor__button"
@@ -41,18 +50,55 @@ const AddBiosensorButton: React.FC<AddBiosensorButtonProps> = (
                                     className="add-biosensor__separator"
                                 />
                             )}
-                            {family.map((name) => (
-                                <li key={name} role="none">
-                                    <button
-                                        type="button"
-                                        role="menuitem"
-                                        className="add-biosensor__option"
-                                        onClick={() => add(name)}
+                            {family.map((name) => {
+                                const displayName = displayNameOf(name)
+                                const count = counts[name] ?? 0
+                                const isAddable = addableNames.includes(name)
+
+                                return (
+                                    <li
+                                        key={name}
+                                        role="none"
+                                        className="add-biosensor__row"
                                     >
-                                        {displayNameOf(name)}
-                                    </button>
-                                </li>
-                            ))}
+                                        <button
+                                            type="button"
+                                            role="menuitem"
+                                            className="add-biosensor__option"
+                                            disabled={!isAddable}
+                                            onClick={() => onAdd(name)}
+                                        >
+                                            {displayName}
+                                        </button>
+                                        <span className="add-biosensor__stepper">
+                                            <button
+                                                type="button"
+                                                className="add-biosensor__step"
+                                                aria-label={`Remove a ${displayName}`}
+                                                disabled={count === 0}
+                                                onClick={() => onRemove?.(name)}
+                                            >
+                                                −
+                                            </button>
+                                            <span
+                                                className="add-biosensor__count"
+                                                aria-label={`Number of ${displayName}`}
+                                            >
+                                                {count}
+                                            </span>
+                                            <button
+                                                type="button"
+                                                className="add-biosensor__step"
+                                                aria-label={`Add another ${displayName}`}
+                                                disabled={!isAddable}
+                                                onClick={() => onAdd(name)}
+                                            >
+                                                +
+                                            </button>
+                                        </span>
+                                    </li>
+                                )
+                            })}
                         </React.Fragment>
                     ))}
                 </ul>
@@ -62,6 +108,31 @@ const AddBiosensorButton: React.FC<AddBiosensorButtonProps> = (
 }
 
 export default AddBiosensorButton
+
+function closeOnEscapeOrClickOutside(
+    container: HTMLElement,
+    close: () => void
+) {
+    const closeOnEscape = (event: KeyboardEvent) => {
+        if (event.key === 'Escape') {
+            close()
+        }
+    }
+
+    const closeOnClickOutside = (event: MouseEvent) => {
+        if (!container.contains(event.target as Node)) {
+            close()
+        }
+    }
+
+    document.addEventListener('keydown', closeOnEscape)
+    document.addEventListener('click', closeOnClickOutside)
+
+    return () => {
+        document.removeEventListener('keydown', closeOnEscape)
+        document.removeEventListener('click', closeOnClickOutside)
+    }
+}
 
 function familiesOf(names: readonly string[]) {
     const namesByFamily = new Map<string, string[]>()

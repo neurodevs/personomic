@@ -483,6 +483,52 @@ export default class SessionViewTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async addsAndRemovesBiosensorsFromTheOpenMenu() {
+        render(<SessionView />)
+        this.openBiosensorMenu()
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Add another OpenBCI Cyton' })
+        )
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Add another Muse S Gen 2' })
+        )
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Add another Muse S Gen 2' })
+        )
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Remove a OpenBCI Cyton' })
+        )
+
+        assert.isEqualDeep(
+            lastStreamMonitorProps?.deviceNames,
+            ['Muse S Gen 2', 'Muse S Gen 2'],
+            'Did not add and remove biosensors from the open menu!'
+        )
+    }
+
+    @test()
+    protected static async keepsTheAddBiosensorButtonInTheHeadingRow() {
+        render(<SessionView />)
+        this.addBiosensor('OpenBCI Cyton')
+
+        const heading = screen.getByRole('heading', { name: 'Biosensors' })
+        const headingRow = heading.parentElement!
+
+        assert.isEqualDeep(
+            [
+                headingRow ===
+                    screen.getByRole('region', { name: 'Biosensors' }),
+                headingRow.contains(
+                    screen.getByRole('button', { name: /add biosensor/i })
+                ),
+            ],
+            [false, true],
+            'Did not keep the add biosensor button in the heading row!'
+        )
+    }
+
+    @test()
     protected static async offersEveryBiosensorAtFirst() {
         render(<SessionView />)
 
@@ -854,22 +900,6 @@ export default class SessionViewTest extends AbstractPackageTest {
             FakeWebSocket.callsToConstructor,
             numContactsBefore,
             'Contacted orchestrator when removing a device!'
-        )
-    }
-
-    @test()
-    protected static async placesAddBiosensorButtonBelowDevices() {
-        render(<SessionView />)
-
-        const monitor = screen.getByTestId('fake-stream-monitor')
-        const button = screen.getByRole('button', { name: /add biosensor/i })
-
-        assert.isTrue(
-            Boolean(
-                monitor.compareDocumentPosition(button) &
-                Node.DOCUMENT_POSITION_FOLLOWING
-            ),
-            'Did not place add biosensor button below devices!'
         )
     }
 
@@ -5546,7 +5576,11 @@ export default class SessionViewTest extends AbstractPackageTest {
     }
 
     private static openBiosensorMenu() {
-        fireEvent.click(screen.getByRole('button', { name: /add biosensor/i }))
+        const button = screen.getByRole('button', { name: /add biosensor/i })
+
+        if (button.getAttribute('aria-expanded') !== 'true') {
+            fireEvent.click(button)
+        }
     }
 
     private static get offeredBiosensors() {

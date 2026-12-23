@@ -51,6 +51,14 @@ export default function useBiosensorChoices(options: BiosensorChoicesOptions) {
             { name, identifier: '', nickname: '', disabledStreams: [] },
         ])
 
+    const deviceCounts = countsOf(deviceNames)
+
+    const removeLastDeviceNamed = (name: string) =>
+        changeDevices((previous) => {
+            const last = previous.map((device) => device.name).lastIndexOf(name)
+            return previous.filter((_, index) => index !== last)
+        })
+
     const removeDevice = (key: string) =>
         changeDevices((previous) =>
             previous.filter((_, index) => index !== deviceKeys.indexOf(key))
@@ -207,7 +215,9 @@ export default function useBiosensorChoices(options: BiosensorChoicesOptions) {
         deviceNames,
         deviceKeys,
         addableNames,
+        deviceCounts,
         addDevice,
+        removeLastDeviceNamed,
         removeDevice,
         moveDevice,
         setIdentifierValue,
@@ -225,6 +235,16 @@ export default function useBiosensorChoices(options: BiosensorChoicesOptions) {
         rememberIdentifiersOf,
         forgetIdentifier,
     }
+}
+
+function countsOf(names: string[]) {
+    const counts: Record<string, number> = {}
+
+    for (const name of names) {
+        counts[name] = (counts[name] ?? 0) + 1
+    }
+
+    return counts
 }
 
 function isFamilyRepeatedIn(deviceNames: string[], name: string) {

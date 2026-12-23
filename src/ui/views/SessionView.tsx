@@ -30,6 +30,7 @@ import StreamMonitor, {
 } from '../components/StreamMonitor'
 import { Downsampling } from '../components/StreamPlot'
 import useBiosensorChoices, {
+    biosensorNames,
     anyMuseName,
     DeviceRequest,
     identifierLabels,
@@ -202,7 +203,9 @@ const SessionView: React.FC<SessionViewProps> = (props: SessionViewProps) => {
     const {
         deviceNames,
         addableNames,
+        deviceCounts,
         addDevice,
+        removeLastDeviceNamed,
         removeDevice,
         setIdentifierValue,
         setNickname,
@@ -727,6 +730,18 @@ const SessionView: React.FC<SessionViewProps> = (props: SessionViewProps) => {
                 >
                     <BiosensorsSection
                         isEmpty={monitoredNames.length === 0}
+                        action={
+                            canChangeDevices &&
+                            addableNames.length > 0 && (
+                                <AddBiosensorButton
+                                    names={biosensorNames}
+                                    addableNames={addableNames}
+                                    counts={deviceCounts}
+                                    onAdd={addDevice}
+                                    onRemove={removeLastDeviceNamed}
+                                />
+                            )
+                        }
                         emptyMessage={
                             isChoosingRecording
                                 ? chooseRecordingMessage
@@ -789,12 +804,6 @@ const SessionView: React.FC<SessionViewProps> = (props: SessionViewProps) => {
                                 canChangeDevices ? removeDevice : undefined
                             }
                         />
-                        {canChangeDevices && addableNames.length > 0 && (
-                            <AddBiosensorButton
-                                names={addableNames}
-                                onAdd={addDevice}
-                            />
-                        )}
                     </BiosensorsSection>
                     {isLive && (chosenProtocolFile || isEditingProtocol) && (
                         <ProtocolPhases

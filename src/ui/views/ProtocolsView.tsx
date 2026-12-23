@@ -13,6 +13,7 @@ import ProtocolPhases, { Phase, phasesFrom } from '../components/ProtocolPhases'
 import { phaseLengthsOf } from '../components/ScheduleSummary'
 import { deviceLabelFor } from '../components/StreamMonitor'
 import useBiosensorChoices, {
+    biosensorNames,
     DeviceRequest,
     disableStreamsOf,
     requestedFrom,
@@ -485,7 +486,9 @@ const ProtocolBiosensors: React.FC<ProtocolBiosensorsProps> = ({
         deviceNames,
         deviceKeys,
         addableNames,
+        deviceCounts,
         addDevice,
+        removeLastDeviceNamed,
         removeDevice,
         moveDevice,
         setIdentifierValue,
@@ -507,7 +510,20 @@ const ProtocolBiosensors: React.FC<ProtocolBiosensorsProps> = ({
     })
 
     return (
-        <BiosensorsSection isEmpty={devices.length === 0}>
+        <BiosensorsSection
+            isEmpty={devices.length === 0}
+            action={
+                addableNames.length > 0 && (
+                    <AddBiosensorButton
+                        names={biosensorNames}
+                        addableNames={addableNames}
+                        counts={deviceCounts}
+                        onAdd={addDevice}
+                        onRemove={removeLastDeviceNamed}
+                    />
+                )
+            }
+        >
             {devices.length > 0 && (
                 <ul className="protocols__device-list" aria-label="Biosensors">
                     {deviceKeys.map((key, index) => {
@@ -553,9 +569,6 @@ const ProtocolBiosensors: React.FC<ProtocolBiosensorsProps> = ({
                         )
                     })}
                 </ul>
-            )}
-            {addableNames.length > 0 && (
-                <AddBiosensorButton names={addableNames} onAdd={addDevice} />
             )}
         </BiosensorsSection>
     )

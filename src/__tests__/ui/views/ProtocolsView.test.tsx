@@ -610,6 +610,28 @@ export default class ProtocolsViewTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async keepsTheAddBiosensorButtonInTheHeadingRow() {
+        this.answerListing()
+        this.clickNewProtocol()
+        this.addBiosensor('OpenBCI Cyton')
+
+        const heading = screen.getByRole('heading', { name: 'Biosensors' })
+        const headingRow = heading.parentElement!
+
+        assert.isEqualDeep(
+            [
+                headingRow ===
+                    screen.getByRole('region', { name: 'Biosensors' }),
+                headingRow.contains(
+                    screen.getByRole('button', { name: /add biosensor/i })
+                ),
+            ],
+            [false, true],
+            'Did not keep the add biosensor button in the heading row!'
+        )
+    }
+
+    @test()
     protected static async addsChosenBiosensorToProtocol() {
         this.answerListing()
         this.clickNewProtocol()
@@ -648,6 +670,28 @@ export default class ProtocolsViewTest extends AbstractPackageTest {
             this.biosensorNames,
             ['Muse S Gen 2 #1', 'Muse S Gen 2 #2'],
             'Did not number repeats of the same model!'
+        )
+    }
+
+    @test()
+    protected static async removesTheLastOfAModelWithTheMenuMinusButton() {
+        this.answerListing()
+        this.clickNewProtocol()
+        this.addBiosensor('Muse S Gen 2')
+        this.addBiosensor('OpenBCI Cyton')
+        this.addBiosensor('Muse S Gen 2')
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Remove a Muse S Gen 2' })
+        )
+
+        assert.isEqualDeep(
+            [
+                this.biosensorNames,
+                screen.getByLabelText('Number of Muse S Gen 2').textContent,
+            ],
+            [['Muse S Gen 2', 'OpenBCI Cyton'], '1'],
+            'Did not remove the last of a model with the menu minus button!'
         )
     }
 
@@ -1985,7 +2029,11 @@ export default class ProtocolsViewTest extends AbstractPackageTest {
     }
 
     private static openBiosensorMenu() {
-        fireEvent.click(screen.getByRole('button', { name: /add biosensor/i }))
+        const button = screen.getByRole('button', { name: /add biosensor/i })
+
+        if (button.getAttribute('aria-expanded') !== 'true') {
+            fireEvent.click(button)
+        }
     }
 
     private static dragBiosensor(

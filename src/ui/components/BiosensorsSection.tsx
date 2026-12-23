@@ -4,6 +4,7 @@ export interface BiosensorsSectionProps {
     isEmpty: boolean
     emptyMessage?: string
     onEmptyClick?: () => void
+    action?: React.ReactNode
     children?: React.ReactNode
 }
 
@@ -14,6 +15,7 @@ const BiosensorsSection: React.FC<BiosensorsSectionProps> = (
         isEmpty,
         emptyMessage = noneAddedMessage,
         onEmptyClick,
+        action,
         children,
     } = props
 
@@ -21,9 +23,12 @@ const BiosensorsSection: React.FC<BiosensorsSectionProps> = (
 
     return (
         <section className="biosensors" aria-labelledby={headingId}>
-            <h3 id={headingId} className="biosensors__heading">
-                Biosensors
-            </h3>
+            <div className="biosensors__header">
+                <h3 id={headingId} className="biosensors__heading">
+                    Biosensors
+                </h3>
+                {action}
+            </div>
             {isEmpty &&
                 (onEmptyClick ? (
                     <button

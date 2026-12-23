@@ -415,9 +415,32 @@ body {
   position: relative;
 }
 
-.biosensors__heading {
+.biosensors__header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 30px;
   margin-bottom: 18px;
+}
+
+.biosensors__heading {
+  margin-bottom: 0;
   line-height: 15px;
+}
+
+.biosensors .biosensors__header .add-biosensor {
+  margin-top: 0;
+}
+
+.biosensors__header .add-biosensor__button {
+  width: auto;
+  padding: 6px 14px;
+  border-radius: 12px;
+  font-size: 11px;
+}
+
+.biosensors .stream-monitor__header {
+  line-height: 30px;
 }
 
 .protocols__device-list {
@@ -1821,8 +1844,59 @@ input.event-markers__name,
   background: var(--border-strong);
 }
 
+.add-biosensor__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.add-biosensor__stepper {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+  padding-right: 4px;
+}
+
+.add-biosensor__step {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.add-biosensor__step:hover:not(:disabled),
+.add-biosensor__step:focus-visible {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-primary);
+  outline: none;
+}
+
+.add-biosensor__step:disabled,
+.add-biosensor__option:disabled {
+  color: rgba(95, 104, 120, 0.5);
+  cursor: default;
+}
+
+.add-biosensor__count {
+  min-width: 20px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
 .add-biosensor__option {
   display: block;
+  flex: 1;
+  min-width: 0;
   width: 100%;
   padding: 8px 10px;
   border: 0;
@@ -1835,7 +1909,7 @@ input.event-markers__name,
   cursor: pointer;
 }
 
-.add-biosensor__option:hover,
+.add-biosensor__option:hover:not(:disabled),
 .add-biosensor__option:focus-visible {
   background: rgba(255, 255, 255, 0.06);
   outline: none;

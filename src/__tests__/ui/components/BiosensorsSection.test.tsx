@@ -105,4 +105,32 @@ export default class BiosensorsSectionTest extends AbstractPackageTest {
             'Did not show its contents!'
         )
     }
+
+    @test()
+    protected static async showsItsActionInTheHeadingRowAboveItsContents() {
+        render(
+            <BiosensorsSection
+                isEmpty={false}
+                action={<button type="button">Add biosensor</button>}
+            >
+                <ul aria-label="Devices" />
+            </BiosensorsSection>
+        )
+
+        const header = screen.getByRole('heading').parentElement!
+        const action = screen.getByRole('button', { name: 'Add biosensor' })
+        const contents = screen.getByRole('list', { name: 'Devices' })
+
+        assert.isEqualDeep(
+            [
+                header.contains(action),
+                Boolean(
+                    action.compareDocumentPosition(contents) &
+                    Node.DOCUMENT_POSITION_FOLLOWING
+                ),
+            ],
+            [true, true],
+            'Did not show its action in the heading row above its contents!'
+        )
+    }
 }
