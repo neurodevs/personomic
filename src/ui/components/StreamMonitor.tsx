@@ -48,6 +48,7 @@ export interface StreamMonitorProps {
     windowSeconds?: number
     windowSecondsByDevice?: Record<string, number>
     downsampling?: Downsampling
+    isBeforeConnect?: boolean
     isConnecting?: boolean
     isStopping?: boolean
     isRecording?: boolean
@@ -88,6 +89,7 @@ const StreamMonitor: React.FC<StreamMonitorProps> = (
         windowSecondsByDevice = {},
         downsampling,
         onRemoveDevice,
+        isBeforeConnect = false,
         isConnecting = false,
         isStopping = false,
         isRecording = false,
@@ -647,7 +649,7 @@ const StreamMonitor: React.FC<StreamMonitorProps> = (
 
     return (
         <div className="stream-monitor" data-testid="stream-monitor">
-            {devices.length > 0 && (
+            {devices.length > 0 && !isBeforeConnect && (
                 <div className="stream-monitor__header">
                     All graphs ·{' '}
                     <WindowPicker

@@ -441,6 +441,20 @@ export default class StreamMonitorTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async showsNoHeaderBeforeConnect() {
+        this.setFakeStreamPlot()
+        await this.render(this.devicesFor(this.streams), {
+            isBeforeConnect: true,
+        })
+
+        assert.isEqual(
+            this.monitorHeader,
+            undefined,
+            'Showed header before connect!'
+        )
+    }
+
+    @test()
     protected static async showsWholeSessionAsSoonAsAllDataIsChosenFromHeader() {
         this.setFakeStreamPlot()
         await this.render(this.devicesFor(this.streams), { windowSeconds: 1 })

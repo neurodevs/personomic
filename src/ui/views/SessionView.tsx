@@ -768,6 +768,7 @@ const SessionView: React.FC<SessionViewProps> = (props: SessionViewProps) => {
                             onPlaybackSeek={seek}
                             streamOptions={streamOptions}
                             windowSecondsByDevice={windowSecondsByDevice}
+                            isBeforeConnect={!isLocked}
                             isConnecting={session === 'connecting'}
                             isStopping={session === 'stopping'}
                             isRecording={isRecordEnabled}

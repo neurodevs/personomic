@@ -1411,6 +1411,23 @@ export default class SessionViewTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async tellsMonitorItIsBeforeConnectUntilConnectIsClicked() {
+        this.renderWithMuse()
+
+        const beforeClick = lastStreamMonitorProps?.isBeforeConnect
+        this.clickConnect()
+        const whileWaiting = lastStreamMonitorProps?.isBeforeConnect
+
+        act(() => this.orchestratorSocket.receive({}))
+
+        assert.isEqualDeep(
+            [beforeClick, whileWaiting, lastStreamMonitorProps?.isBeforeConnect],
+            [true, false, false],
+            'Did not tell monitor it is before connect until Connect was clicked!'
+        )
+    }
+
+    @test()
     protected static async closesOrchestratorSocketAfterReplyWithoutError() {
         this.renderWithMuse()
 
