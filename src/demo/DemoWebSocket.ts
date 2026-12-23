@@ -311,8 +311,12 @@ function scannedNameOf(deviceName: string) {
     return deviceName === 'Muse' ? simulatedMuseModel : deviceName
 }
 
-function simulatedStreamsOf({ deviceName, exgType }: RequestedDevice) {
-    return simulatedDeviceOf(deviceName, exgType)!.streams
+function simulatedStreamsOf({
+    deviceName,
+    exgType,
+    disableStreams,
+}: RequestedDevice) {
+    return simulatedDeviceOf(deviceName, { exgType, disableStreams })!.streams
 }
 
 function slugOf(name: string) {

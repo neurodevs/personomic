@@ -9,9 +9,20 @@ import simulatedMuseStreams, {
 
 export default function simulatedDeviceOf(
     deviceName: string,
-    exgType = 'ExG'
+    options: SimulatedDeviceOptions = {}
 ): SimulatedDevice | undefined {
-    return simulatorsByDeviceName[deviceName]?.(exgType)
+    const { exgType = 'ExG', disableStreams = [] } = options
+    const device = simulatorsByDeviceName[deviceName]?.(exgType)
+
+    return (
+        device && {
+            ...device,
+            streams: device.streams.filter(
+                ({ toggles }) =>
+                    !toggles.every((toggle) => disableStreams.includes(toggle))
+            ),
+        }
+    )
 }
 
 const simulatedMuseIdentifier = {
@@ -21,14 +32,16 @@ const simulatedMuseIdentifier = {
 
 const fiveChannelMuse = () => ({
     identifier: simulatedMuseIdentifier,
-    streams: simulatedMuseStreams,
+    streams: simulatedMuseStreams.map(withTogglesOfItsType),
 })
 
 const fourChannelMuse = () => ({
     identifier: simulatedMuseIdentifier,
-    streams: simulatedMuseStreams.map((stream) =>
-        stream.type === 'EEG' ? withoutMuseAuxChannel(stream) : stream
-    ),
+    streams: simulatedMuseStreams
+        .map((stream) =>
+            stream.type === 'EEG' ? withoutMuseAuxChannel(stream) : stream
+        )
+        .map(withTogglesOfItsType),
 })
 
 const simulatorsByDeviceName: Record<
@@ -98,13 +111,16 @@ const simulatorsByDeviceName: Record<
     'OpenBCI Cyton': (exgType) => ({
         identifier: { value: 'DM00Q7XK', source: 'OpenBCI Cyton Dongle' },
         streams: [
-            streamOf(exgType, cytonChannels, 250, (t, index) =>
-                cytonChannels.map(
-                    (_, channel) =>
-                        exgAt(exgType, t, channel) +
-                        4 * noiseAt(index, channel + 70)
-                )
-            ),
+            {
+                ...streamOf(exgType, cytonChannels, 250, (t, index) =>
+                    cytonChannels.map(
+                        (_, channel) =>
+                            exgAt(exgType, t, channel) +
+                            4 * noiseAt(index, channel + 70)
+                    )
+                ),
+                toggles: ['ExG'],
+            },
             streamOf('ACCEL', ['X', 'Y', 'Z'], 25, (t, index) =>
                 accelerationAt(t, index)
             ),
@@ -210,13 +226,30 @@ function streamOf(
     channelNames: string[],
     sampleRateHz: number,
     sampleAtTime: (t: number, index: number) => number[]
-): SimulatedStream {
+): SimulatedDeviceStream {
     return {
         type,
         channelNames,
         sampleRateHz,
         sampleAt: (index) => sampleAtTime(index / sampleRateHz, index),
+        toggles: togglesOfType(type),
     }
+}
+
+function withTogglesOfItsType(stream: SimulatedStream): SimulatedDeviceStream {
+    return { ...stream, toggles: togglesOfType(stream.type) }
+}
+
+function togglesOfType(type: string) {
+    return togglesByType[type] ?? [type]
+}
+
+const togglesByType: Record<string, string[]> = {
+    ACCEL: ['Accelerometer'],
+    GYRO: ['Gyroscope'],
+    IMU: ['Accelerometer', 'Gyroscope'],
+    RESP: ['Respiration'],
+    RR: ['RtoR'],
 }
 
 function museStreamOf(type: string) {
@@ -295,5 +328,14 @@ function round(value: number) {
 
 export interface SimulatedDevice {
     identifier: { value: string; source: string }
-    streams: SimulatedStream[]
+    streams: SimulatedDeviceStream[]
+}
+
+export interface SimulatedDeviceStream extends SimulatedStream {
+    toggles: string[]
+}
+
+export interface SimulatedDeviceOptions {
+    exgType?: string
+    disableStreams?: string[]
 }

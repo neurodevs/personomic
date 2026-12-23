@@ -76,9 +76,47 @@ export default class SimulatedDevicesTest extends AbstractPackageTest {
 
     @test()
     protected static async namesCytonExgByTheChosenType() {
-        const [exg] = simulatedDeviceOf('OpenBCI Cyton', 'EMG')!.streams
+        const [exg] = simulatedDeviceOf('OpenBCI Cyton', {
+            exgType: 'EMG',
+        })!.streams
 
         assert.isEqual(exg.type, 'EMG', 'Did not name Cyton ExG by its type!')
+    }
+
+    @test()
+    protected static async leavesOutDisabledStreams() {
+        assert.isEqualDeep(
+            [
+                this.typesOf('Zephyr BioHarness 3', ['Respiration', 'RtoR']),
+                this.typesOf('Muse S Gen 2', ['EEG', 'Gyroscope']),
+                this.typesOf('OpenBCI Cyton', ['ExG']),
+                this.typesOf('Govee Thermohygrometer H5074', ['Battery']),
+                this.typesOf('Cognionics Quick-20r', ['Accelerometer']),
+            ],
+            [
+                ['ECG', 'ACCEL'],
+                ['PPG', 'ACCEL'],
+                ['ACCEL'],
+                ['Temperature', 'Humidity'],
+                ['EEG'],
+            ],
+            'Did not leave out disabled streams!'
+        )
+    }
+
+    @test()
+    protected static async keepsAthenaImuUntilBothItsSensorsAreDisabled() {
+        assert.isEqualDeep(
+            [
+                this.typesOf('Muse S Athena', ['Gyroscope']),
+                this.typesOf('Muse S Athena', ['Gyroscope', 'Accelerometer']),
+            ],
+            [
+                ['EEG', 'PPG', 'IMU'],
+                ['EEG', 'PPG'],
+            ],
+            'Did not keep the Athena IMU until both its sensors were disabled!'
+        )
     }
 
     @test()
@@ -134,6 +172,12 @@ export default class SimulatedDevicesTest extends AbstractPackageTest {
         assert.isTrue(
             numBeats >= 60 && numBeats <= 72,
             `Beat ${numBeats} times a minute instead of about once a second!`
+        )
+    }
+
+    private static typesOf(deviceName: string, disableStreams: string[]) {
+        return simulatedDeviceOf(deviceName, { disableStreams })!.streams.map(
+            ({ type }) => type
         )
     }
 

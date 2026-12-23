@@ -205,6 +205,48 @@ export default class DemoWebSocketTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async reportsOnlyTheStreamsLeftEnabled() {
+        const statusSocket = this.socketOn(8764)
+        await this.nextMessageOn(statusSocket)
+
+        const status = this.nextMessageOn(statusSocket)
+        await this.command({
+            command: 'start',
+            devices: [{ ...this.museRequest, disableStreams: ['EEG'] }],
+        })
+
+        assert.isEqualDeep(
+            this.streamSummaryOf(await status)[0].streams,
+            [
+                ['PPG', 8765, 64, 3],
+                ['ACCEL', 8766, 52, 3],
+                ['GYRO', 8767, 52, 3],
+            ],
+            'Did not report only the streams left enabled!'
+        )
+    }
+
+    @test()
+    protected static async streamsAnEnabledStreamOnThePortItIsReportedOn() {
+        await this.command({
+            command: 'start',
+            devices: [{ ...this.museRequest, disableStreams: ['EEG'] }],
+        })
+        const ppgSocket = await this.openEegSocket()
+
+        const data = this.nextMessageOn(ppgSocket)
+        this.nowMs = 1000
+
+        const { samples } = await data
+
+        assert.isEqual(
+            samples.length,
+            64 * 3,
+            'Did not stream PPG on the first port once EEG was disabled!'
+        )
+    }
+
+    @test()
     protected static async streamsSamplesOfANonMuseDevice() {
         await this.command({
             command: 'start',
