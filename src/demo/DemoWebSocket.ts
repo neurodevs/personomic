@@ -1,7 +1,5 @@
-import simulatedMuseStreams, {
-    simulatedMuse,
-    simulatedMuseModel,
-} from './simulatedMuse'
+import simulatedDeviceOf, { SimulatedDevice } from './simulatedDevices'
+import { SimulatedStream, simulatedMuseModel } from './simulatedMuse'
 
 const orchestratorPort = 8763
 const deviceStatusPort = 8764
@@ -177,10 +175,6 @@ export default class DemoWebSocket {
     private static start(request: StartRequest) {
         const { devices, xdfRecordPath } = request
 
-        if (!devices.every(({ deviceName }) => isMuse(deviceName))) {
-            return { error: 'The demo only simulates Muse headbands.' }
-        }
-
         const started = devices.map((device) => ({
             ...device,
             deviceName:
@@ -189,6 +183,16 @@ export default class DemoWebSocket {
                     : device.deviceName,
         }))
 
+        const unknown = started.find(
+            ({ deviceName }) => !simulatedDeviceOf(deviceName)
+        )
+
+        if (unknown) {
+            return {
+                error: `The demo does not simulate ${unknown.deviceName}.`,
+            }
+        }
+
         this.session = {
             devices: started,
             xdfRecordPath,
@@ -196,7 +200,7 @@ export default class DemoWebSocket {
             state: 'streaming',
             isDataPaused: false,
             streams: started.flatMap((device) =>
-                simulatedMuseStreams.map((stream) => ({
+                simulatedStreamsOf(device).map((stream) => ({
                     ...stream,
                     deviceName: device.deviceName,
                 }))
@@ -266,10 +270,12 @@ function statusOf(session?: RunningSession) {
     let listenPort = firstStreamPort
 
     return {
-        devices: (session?.devices ?? []).map(({ deviceName }) => {
-            const streams = simulatedMuseStreams.map(
+        devices: (session?.devices ?? []).map((device) => {
+            const { deviceName } = device
+            const { source } = simulatedDeviceOf(deviceName)!.identifier
+            const streams = simulatedStreamsOf(device).map(
                 ({ type, channelNames, sampleRateHz }) => ({
-                    name: `${deviceName} ${type} (${simulatedMuse.bleName})`,
+                    name: `${deviceName} ${type} (${source})`,
                     type,
                     channelNames,
                     sampleRateHz,
@@ -290,21 +296,23 @@ function statusOf(session?: RunningSession) {
 function scanFor({ deviceNames }: ScanRequest) {
     return {
         scanned: Object.fromEntries(
-            deviceNames.filter(isMuse).map((name) => [
-                name,
-                [
-                    {
-                        value: simulatedMuse.uuid,
-                        source: simulatedMuse.bleName,
-                    },
-                ],
-            ])
+            deviceNames
+                .map((name) => [name, simulatedDeviceOf(scannedNameOf(name))])
+                .filter(([, device]) => device)
+                .map(([name, device]) => [
+                    name,
+                    [(device as SimulatedDevice).identifier],
+                ])
         ),
     }
 }
 
-function isMuse(deviceName: string) {
-    return deviceName === 'Muse' || deviceName.startsWith('Muse ')
+function scannedNameOf(deviceName: string) {
+    return deviceName === 'Muse' ? simulatedMuseModel : deviceName
+}
+
+function simulatedStreamsOf({ deviceName, exgType }: RequestedDevice) {
+    return simulatedDeviceOf(deviceName, exgType)!.streams
 }
 
 function slugOf(name: string) {
@@ -339,7 +347,7 @@ interface RunningSession {
     streams: SessionStream[]
 }
 
-type SessionStream = (typeof simulatedMuseStreams)[number] & {
+type SessionStream = SimulatedStream & {
     deviceName: string
 }
 
@@ -348,6 +356,7 @@ interface RequestedDevice {
     identifier?: string
     nickname?: string
     disableStreams?: string[]
+    exgType?: string
 }
 
 type OrchestratorMessage =

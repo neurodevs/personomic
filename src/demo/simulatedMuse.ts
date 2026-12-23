@@ -84,7 +84,7 @@ const auxChannel = 4
 
 const frontalChannels = [1, 3]
 
-function brainwavesAt(t: number, channel: number) {
+export function brainwavesAt(t: number, channel: number) {
     const phase = channel * 0.7
     const alphaStrength = 0.6 + 0.4 * Math.sin(2 * Math.PI * 0.1 * t)
 
@@ -95,7 +95,7 @@ function brainwavesAt(t: number, channel: number) {
     )
 }
 
-function blinkAt(t: number, channel: number) {
+export function blinkAt(t: number, channel: number) {
     const secondsBetweenBlinks = 5
     const sinceBlink = (t % secondsBetweenBlinks) - 3
 
@@ -104,7 +104,7 @@ function blinkAt(t: number, channel: number) {
         : 0
 }
 
-function pulseAt(t: number) {
+export function pulseAt(t: number) {
     const beatsPerSecond = 1.1
     const breathingVariation = 0.04 * Math.sin(2 * Math.PI * 0.2 * t)
     const beatPhase = (t * beatsPerSecond + breathingVariation) % 1
@@ -116,13 +116,13 @@ function pulseAt(t: number) {
         : Math.exp(-(beatPhase - peakPhase) / 0.18)
 }
 
-function swayAt(t: number) {
+export function swayAt(t: number) {
     return (
         Math.sin(2 * Math.PI * 0.2 * t) + 0.3 * Math.sin(2 * Math.PI * 0.1 * t)
     )
 }
 
-function noiseAt(index: number, channel: number) {
+export function noiseAt(index: number, channel: number) {
     let hash = Math.imul(index ^ 0x9e3779b9, 0x85ebca6b)
     hash ^= Math.imul(channel + 1, 0xc2b2ae35)
     hash ^= hash >>> 13

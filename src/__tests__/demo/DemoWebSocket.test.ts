@@ -78,16 +78,30 @@ export default class DemoWebSocketTest extends AbstractPackageTest {
     }
 
     @test()
-    protected static async scansNothingForOtherBiosensors() {
+    protected static async scansANearbyDeviceOfAnyOtherBiosensor() {
         const { scanned } = await this.command({
             command: 'scan',
-            deviceNames: ['OpenBCI Cyton'],
+            deviceNames: ['OpenBCI Cyton', 'Zephyr BioHarness 3'],
+        })
+
+        assert.isEqualDeep(
+            Object.keys(scanned),
+            ['OpenBCI Cyton', 'Zephyr BioHarness 3'],
+            'Did not scan a nearby device of other biosensors!'
+        )
+    }
+
+    @test()
+    protected static async scansNothingForAnUnknownDevice() {
+        const { scanned } = await this.command({
+            command: 'scan',
+            deviceNames: ['Toaster 3000'],
         })
 
         assert.isEqualDeep(
             scanned,
             {},
-            'Scanned something for a biosensor it does not simulate!'
+            'Scanned something for a device it does not know!'
         )
     }
 
@@ -120,16 +134,93 @@ export default class DemoWebSocketTest extends AbstractPackageTest {
     }
 
     @test()
-    protected static async refusesToStartBiosensorsItDoesNotSimulate() {
-        const { error } = await this.command({
+    protected static async startsAnyBiosensor() {
+        const { devices, error } = await this.command({
             command: 'start',
             devices: [{ deviceName: 'OpenBCI Cyton' }],
         })
 
+        assert.isEqualDeep(
+            [devices, error],
+            [[{ deviceName: 'OpenBCI Cyton' }], undefined],
+            'Did not start a biosensor other than a Muse!'
+        )
+    }
+
+    @test()
+    protected static async refusesToStartAnUnknownDevice() {
+        const { error } = await this.command({
+            command: 'start',
+            devices: [{ deviceName: 'Toaster 3000' }],
+        })
+
         assert.isEqual(
             error,
-            'The demo only simulates Muse headbands.',
-            'Did not refuse to start a biosensor it does not simulate!'
+            'The demo does not simulate Toaster 3000.',
+            'Did not refuse to start a device it does not know!'
+        )
+    }
+
+    @test()
+    protected static async reportsTheStreamsOfEachStartedDevice() {
+        const statusSocket = this.socketOn(8764)
+        await this.nextMessageOn(statusSocket)
+
+        const status = this.nextMessageOn(statusSocket)
+        await this.command({
+            command: 'start',
+            devices: [
+                { deviceName: 'Zephyr BioHarness 3' },
+                { deviceName: 'OpenBCI Cyton', exgType: 'ECG' },
+            ],
+        })
+
+        assert.isEqualDeep(
+            this.streamSummaryOf(await status).map(
+                ({ deviceName, streams }: any) => [
+                    deviceName,
+                    streams.map(([type, port]: any) => [type, port]),
+                ]
+            ),
+            [
+                [
+                    'Zephyr BioHarness 3',
+                    [
+                        ['ECG', 8765],
+                        ['RESP', 8766],
+                        ['ACCEL', 8767],
+                        ['RR', 8768],
+                    ],
+                ],
+                [
+                    'OpenBCI Cyton',
+                    [
+                        ['ECG', 8769],
+                        ['ACCEL', 8770],
+                    ],
+                ],
+            ],
+            'Did not report the streams of each started device!'
+        )
+    }
+
+    @test()
+    protected static async streamsSamplesOfANonMuseDevice() {
+        await this.command({
+            command: 'start',
+            devices: [{ deviceName: 'Zephyr BioHarness 3' }],
+        })
+        const ecgSocket = await this.openEegSocket()
+
+        const data = this.nextMessageOn(ecgSocket)
+        this.nowMs = 1000
+
+        const { samples } = await data
+
+        assert.isEqual(
+            samples.length,
+            250,
+            'Did not stream samples of a Zephyr ECG!'
         )
     }
 

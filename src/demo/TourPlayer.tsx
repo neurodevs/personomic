@@ -161,8 +161,8 @@ const TourPlayer: React.FC<TourPlayerProps> = (props: TourPlayerProps) => {
                 {!tour && (
                     <div className="tour__choices">
                         <span className="tour__intro">
-                            This is the real Personomic app, streaming a
-                            simulated Muse headband. Take a tour:
+                            This is the real Personomic app, streaming simulated
+                            biosensors. Take a tour:
                         </span>
                         {tours.map((offered) => (
                             <button
