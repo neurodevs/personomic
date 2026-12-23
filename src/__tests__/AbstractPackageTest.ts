@@ -7,10 +7,14 @@ import PpgPeakDetector from '@neurodevs/node-biosignal-processing/build/impl/Ppg
 import AbstractModuleTest from '@neurodevs/node-tdd'
 
 import { setSpeaker } from '../functions/cueSpeaker'
+import FakeIntersectionObserver from '../testDoubles/IntersectionObserver/FakeIntersectionObserver'
 import FakePpgDetector from '../testDoubles/PpgDetector/FakePpgDetector'
 import FakeResizeObserver from '../testDoubles/ResizeObserver/FakeResizeObserver'
 import FakeSpeaker from '../testDoubles/Speaker/FakeSpeaker'
-import { setResizeObserverComponent } from '../ui/components/StreamPlot'
+import {
+    setIntersectionObserverComponent,
+    setResizeObserverComponent,
+} from '../ui/components/StreamPlot'
 
 export default class AbstractPackageTest extends AbstractModuleTest {
     static {
@@ -23,6 +27,9 @@ export default class AbstractPackageTest extends AbstractModuleTest {
 
         setResizeObserverComponent(FakeResizeObserver as any)
         FakeResizeObserver.resetTestDouble()
+
+        setIntersectionObserverComponent(FakeIntersectionObserver as any)
+        FakeIntersectionObserver.resetTestDouble()
 
         PpgPeakDetector.Class = FakePpgDetector
         FakePpgDetector.resetTestDouble()

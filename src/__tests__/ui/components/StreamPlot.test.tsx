@@ -1,6 +1,7 @@
 import { test, assert } from '@neurodevs/node-tdd'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 
+import FakeIntersectionObserver from '../../../testDoubles/IntersectionObserver/FakeIntersectionObserver'
 import FakePpgDetector from '../../../testDoubles/PpgDetector/FakePpgDetector'
 import FakeResizeObserver from '../../../testDoubles/ResizeObserver/FakeResizeObserver'
 import FakeUPlot from '../../../testDoubles/UPlot/FakeUPlot'
@@ -2382,6 +2383,83 @@ export default class StreamPlotTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async watchesWhetherEachChannelIsNearTheScreen() {
+        await this.render(this.twoChannels)
+
+        assert.isEqualDeep(
+            {
+                observed: FakeIntersectionObserver.latest?.observed,
+                rootMargin:
+                    FakeIntersectionObserver.latest?.options?.rootMargin,
+            },
+            {
+                observed: this.channelContainers,
+                rootMargin: '300px 0px',
+            },
+            'Did not watch whether each channel is near the screen!'
+        )
+    }
+
+    @test()
+    protected static async stopsDrawingChannelsFarFromTheScreen() {
+        const { rerender } = await this.render(this.twoChannels)
+
+        this.reportNearScreen([true, false])
+        rerender(
+            <StreamPlot
+                name={this.plotName}
+                samples={[1, 10, 2, 20, 3, 30, 4, 40]}
+                timestamps={[0, 1, 2, 3]}
+            />
+        )
+
+        assert.isEqualDeep(
+            FakeUPlot.instances.map((plot) => plot.data[0]),
+            [
+                [0, 1, 2, 3],
+                [0, 1, 2],
+            ],
+            'Did not stop drawing channels far from the screen!'
+        )
+    }
+
+    @test()
+    protected static async drawsTheLatestDataWhenAChannelNearsTheScreen() {
+        const { rerender } = await this.render(this.twoChannels)
+
+        this.reportNearScreen([true, false])
+        rerender(
+            <StreamPlot
+                name={this.plotName}
+                samples={[1, 10, 2, 20, 3, 30, 4, 40]}
+                timestamps={[0, 1, 2, 3]}
+            />
+        )
+        this.reportNearScreen([true, true])
+
+        assert.isEqualDeep(
+            FakeUPlot.instances[1].data,
+            [
+                [0, 1, 2, 3],
+                [10, 20, 30, 40],
+            ],
+            'Did not draw the latest data when a channel neared the screen!'
+        )
+    }
+
+    @test()
+    protected static async stopsWatchingWhenRemoved() {
+        const { unmount } = await this.render(this.twoChannels)
+
+        unmount()
+
+        assert.isTrue(
+            FakeIntersectionObserver.latest?.isDisconnected,
+            'Did not stop watching when removed!'
+        )
+    }
+
+    @test()
     protected static async marksTimestampWhereGraphIsClicked() {
         const markedTimestamps: number[] = []
 
@@ -3385,6 +3463,23 @@ export default class StreamPlotTest extends AbstractPackageTest {
 
     private static get xScales() {
         return FakeUPlot.instances.map((plot) => plot.scales.x)
+    }
+
+    private static get channelContainers() {
+        return [
+            ...document.querySelectorAll<HTMLElement>('.stream-plot__channel'),
+        ]
+    }
+
+    private static reportNearScreen(isNearByChannel: boolean[]) {
+        act(() =>
+            FakeIntersectionObserver.latest!.report(
+                this.channelContainers.map((target, channel) => ({
+                    target,
+                    isIntersecting: isNearByChannel[channel],
+                }))
+            )
+        )
     }
 
     private static async render(props?: Partial<StreamPlotProps>) {

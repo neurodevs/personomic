@@ -87,6 +87,9 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
     const channelsRef = useRef<HTMLDivElement>(null)
     const containerRefs = useRef<(HTMLDivElement | null)[]>([])
     const plotsRef = useRef<uPlot[]>([])
+    const isFarFromScreenRef = useRef<boolean[]>([])
+    const staleChannelsRef = useRef(new Set<number>())
+    const drawChannelRef = useRef<(channel: number) => void>(() => {})
 
     const [containerWidth, setContainerWidth] = useState(0)
     const plotWidth = width ?? containerWidth
@@ -511,6 +514,42 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
     ])
 
     useEffect(() => {
+        if (!IntersectionObserverComponent || plottedChannelCount === 0) {
+            return
+        }
+
+        const containers = containerRefs.current.slice(0, plottedChannelCount)
+
+        const observer = new IntersectionObserverComponent(
+            (entries) => {
+                for (const { target, isIntersecting } of entries) {
+                    const channel = containers.indexOf(target as HTMLDivElement)
+
+                    isFarFromScreenRef.current[channel] = !isIntersecting
+
+                    if (
+                        isIntersecting &&
+                        staleChannelsRef.current.delete(channel)
+                    ) {
+                        drawChannelRef.current(channel)
+                    }
+                }
+            },
+            { rootMargin: `${drawnBeyondScreenPx}px 0px` }
+        )
+
+        containers.forEach(
+            (container) => container && observer.observe(container)
+        )
+
+        return () => {
+            observer.disconnect()
+            isFarFromScreenRef.current = []
+            staleChannelsRef.current.clear()
+        }
+    }, [plottedChannelCount])
+
+    useEffect(() => {
         plotsRef.current.forEach((plot) => plot.redraw(false))
     }, [markedTimestamp, sessionStartTimestamp])
 
@@ -551,7 +590,13 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
         const numBuckets = (plotWidth * pointsPerPixel) / 2
         const bucketSeconds = shownSeconds / numBuckets
 
-        plotsRef.current.forEach((plot, channel) => {
+        const drawChannel = (channel: number) => {
+            const plot = plotsRef.current[channel]
+
+            if (!plot) {
+                return
+            }
+
             const values = valuesByChannel[channel]
             const peakMarkers = peakMarkersByChannel?.[channel]
 
@@ -583,6 +628,17 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
                     })
                 }
             })
+        }
+
+        drawChannelRef.current = drawChannel
+
+        plotsRef.current.forEach((_, channel) => {
+            if (isFarFromScreenRef.current[channel]) {
+                staleChannelsRef.current.add(channel)
+            } else {
+                staleChannelsRef.current.delete(channel)
+                drawChannel(channel)
+            }
         })
     }, [
         timestamps,
@@ -713,6 +769,8 @@ export function setResizeObserverComponent(component: typeof ResizeObserver) {
 }
 
 const minScrubPixels = 3
+
+const drawnBeyondScreenPx = 300
 
 function isOnGraph(plot: uPlot, event: React.MouseEvent) {
     const graph = plot.over.getBoundingClientRect()
@@ -1749,4 +1807,13 @@ function meanOf(values: number[]) {
 
 function sumOf(values: number[]) {
     return values.reduce((sum, value) => sum + value, 0)
+}
+
+export let IntersectionObserverComponent:
+    typeof IntersectionObserver | undefined = globalThis.IntersectionObserver
+
+export function setIntersectionObserverComponent(
+    component: typeof IntersectionObserver
+) {
+    IntersectionObserverComponent = component
 }
