@@ -3,15 +3,21 @@
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 
-const BUILD_DIR = 'dist/web'
 const DEFAULT_STORAGE_HOSTNAME = 'storage.bunnycdn.com'
 
-const storageZone = requireEnv('BUNNY_STORAGE_ZONE')
-const storagePassword = requireEnv('BUNNY_STORAGE_PASSWORD')
+const targets = {
+    site: { buildDir: 'dist/site', envPrefix: 'BUNNY_' },
+    demo: { buildDir: 'dist/demo', envPrefix: 'BUNNY_DEMO_' },
+}
+
+const { buildDir: BUILD_DIR, envPrefix } = requireTarget(process.argv[2])
+
+const storageZone = requireEnv(`${envPrefix}STORAGE_ZONE`)
+const storagePassword = requireEnv(`${envPrefix}STORAGE_PASSWORD`)
 const storageHostname =
-    process.env.BUNNY_STORAGE_HOSTNAME || DEFAULT_STORAGE_HOSTNAME
+    process.env[`${envPrefix}STORAGE_HOSTNAME`] || DEFAULT_STORAGE_HOSTNAME
 const apiKey = requireEnv('BUNNY_API_KEY')
-const pullZoneId = requireEnv('BUNNY_PULL_ZONE_ID')
+const pullZoneId = requireEnv(`${envPrefix}PULL_ZONE_ID`)
 
 const files = await listFilesIn(BUILD_DIR)
 
@@ -22,6 +28,17 @@ for (const file of pagesLast(files)) {
 await purgePullZone()
 
 console.log(`Deployed ${files.length} files from ${BUILD_DIR}`)
+
+function requireTarget(name) {
+    if (!(name in targets)) {
+        console.error(
+            `Name what to deploy: ${Object.keys(targets).join(' or ')}`
+        )
+        process.exit(1)
+    }
+
+    return targets[name]
+}
 
 function requireEnv(name) {
     const value = process.env[name]

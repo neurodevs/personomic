@@ -3,11 +3,15 @@ import { createRoot } from 'react-dom/client'
 import 'uplot/dist/uPlot.min.css'
 import './ui/styles.css'
 
+import AutoStart, { recordingAMuseSAthena } from './demo/AutoStart'
 import DemoWebSocket from './demo/DemoWebSocket'
+import clearPerformanceMeasuresEvery from './functions/clearPerformanceMeasuresEvery'
 import TourPlayer, { TourBackend } from './demo/TourPlayer'
 import tours from './demo/tours'
 import App from './ui/App'
 import { setWebSocketComponent } from './ui/components/StreamMonitor'
+
+clearReactDevPerformanceTimelineEverySecond()
 
 const realisticLatencyMs = DemoWebSocket.latencyMs
 
@@ -24,11 +28,19 @@ const demoBackend: TourBackend = {
     },
 }
 
+const isAutoStarted = new URLSearchParams(location.search).has('autostart')
+
 createRoot(document.getElementById('root')!).render(
     <StrictMode>
-        <TourPlayer tours={tours} backend={demoBackend}>
-            <App isDemo />
-        </TourPlayer>
+        {isAutoStarted ? (
+            <AutoStart steps={recordingAMuseSAthena}>
+                <App isDemo />
+            </AutoStart>
+        ) : (
+            <TourPlayer tours={tours} backend={demoBackend}>
+                <App isDemo />
+            </TourPlayer>
+        )}
     </StrictMode>
 )
 
@@ -49,4 +61,10 @@ function keepTheAppsStorageOutOfTheDemo() {
     Object.defineProperty(window, 'localStorage', { value: storage })
 
     return storage
+}
+
+function clearReactDevPerformanceTimelineEverySecond() {
+    if (import.meta.env.DEV) {
+        clearPerformanceMeasuresEvery(1000)
+    }
 }

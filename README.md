@@ -83,16 +83,28 @@ biosensor identifiers. It runs in its own frame because the app's WebSocket
 stand-in is shared by everything on a page, and the Session tab keeps its real
 connections open while hidden.
 
+Add `?autostart`, as in `demo.html?autostart`, to skip the tours and start
+recording a simulated Muse S Athena as soon as the page opens. The landing page
+embeds the demo this way.
+
 Each tour step finds its target the way a test does, by role and name, so
 `tours.test.tsx` fails when a UI change breaks a tour.
 
-## Deploying the demo to personomic.app
+## The landing page and demo on personomic.app
 
-`yarn build.web` builds only the demo, as `dist/web/index.html`, so the site
-opens straight into the tours without an orchestrator. `yarn deploy.web` builds
-it, uploads `dist/web` to a bunny.net Storage Zone, assets first and the page
-last, then purges the Pull Zone's cache. Copy `.env.example` to `.env.local`
-and fill in the Storage Zone and Pull Zone it deploys to.
+`site.html` is the landing page people see first at personomic.app. It
+advertises the biosensors and features, and its buttons open the demo at
+demo.personomic.app. `yarn dev` serves it at http://localhost:5173/site.html.
+
+`yarn build.site` builds the landing page as `dist/site/index.html`, and
+`yarn build.demo` builds only the demo as `dist/demo/index.html`, so the
+demo site opens straight into the tours without an orchestrator.
+
+`yarn deploy.site` and `yarn deploy.demo` each build theirs and upload it to
+its own bunny.net Storage Zone, assets first and the page last, then purge
+that zone's Pull Zone cache. `yarn deploy.web` deploys both. Copy
+`.env.example` to `.env.local` and fill in the zones: the `BUNNY_` ones serve
+personomic.app, and the `BUNNY_DEMO_` ones serve demo.personomic.app.
 
 ## Playing a recording
 

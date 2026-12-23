@@ -3,14 +3,17 @@ import react from '@vitejs/plugin-react'
 import { defineConfig, Plugin } from 'vite'
 
 export default defineConfig(({ mode }) => {
-    const isWeb = mode === 'web'
-    const demo = pathTo('./demo.html')
-    const input: Record<string, string> = isWeb
-        ? { demo }
-        : { main: pathTo('./index.html'), demo }
+    const pages = {
+        main: pathTo('./index.html'),
+        demo: pathTo('./demo.html'),
+        site: pathTo('./site.html'),
+    }
+    const isStandalonePage = mode === 'demo' || mode === 'site'
 
     return {
-        plugins: isWeb ? [react(), serveDemoAsIndex()] : [react()],
+        plugins: isStandalonePage
+            ? [react(), servePageAsIndex(`${mode}.html`)]
+            : [react()],
         resolve: {
             dedupe: packagesSharedWithLinkedLibraries,
             alias: [
@@ -21,8 +24,10 @@ export default defineConfig(({ mode }) => {
             ],
         },
         build: {
-            outDir: isWeb ? 'dist/web' : 'dist',
-            rollupOptions: { input },
+            outDir: isStandalonePage ? `dist/${mode}` : 'dist',
+            rollupOptions: {
+                input: isStandalonePage ? { [mode]: pages[mode] } : pages,
+            },
         },
     }
 })
@@ -33,12 +38,12 @@ const packagesSharedWithLinkedLibraries = [
     '@xyflow/react',
 ]
 
-function serveDemoAsIndex(): Plugin {
+function servePageAsIndex(fileName: string): Plugin {
     return {
-        name: 'serve-demo-as-index',
+        name: 'serve-page-as-index',
         enforce: 'post',
         generateBundle(_options, bundle) {
-            bundle['demo.html'].fileName = 'index.html'
+            bundle[fileName].fileName = 'index.html'
         },
     }
 }

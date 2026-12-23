@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import 'uplot/dist/uPlot.min.css'
 import './ui/styles.css'
 
+import clearPerformanceMeasuresEvery from './functions/clearPerformanceMeasuresEvery'
 import App from './ui/App'
 import { Downsampling } from './ui/components/StreamPlot'
 
@@ -24,6 +25,6 @@ function downsamplingFromEnv() {
 
 function clearReactDevPerformanceTimelineEverySecond() {
     if (import.meta.env.DEV) {
-        setInterval(() => performance.clearMeasures(), 1000)
+        clearPerformanceMeasuresEvery(1000)
     }
 }

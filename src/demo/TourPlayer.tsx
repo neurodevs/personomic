@@ -246,7 +246,7 @@ function captionFor(tour: Tour, stepIndex: number, isStuck: boolean) {
     return isStuck ? stuckCaption : tour.steps[stepIndex].caption
 }
 
-async function targetOf(step: TourAction, view: TourView) {
+export async function targetOf(step: TourAction, view: TourView) {
     const { target, waitsUpToMs = defaultWaitMs } = step
     const giveUpAtMs = Date.now() + waitsUpToMs
 
@@ -263,7 +263,7 @@ async function targetOf(step: TourAction, view: TourView) {
     }
 }
 
-function clickOn(target: HTMLElement) {
+export function clickOn(target: HTMLElement) {
     fireEvent.click(target)
 }
 
