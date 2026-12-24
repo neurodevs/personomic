@@ -91,6 +91,7 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
     const staleChannelsRef = useRef(new Set<number>())
     const drawChannelRef = useRef<(channel: number) => void>(() => {})
     const mergedBucketsRef = useRef<(MergedBuckets | undefined)[]>([])
+    const lastDrawRef = useRef<LastDraw>(undefined)
 
     const [containerWidth, setContainerWidth] = useState(0)
     const plotWidth = width ?? containerWidth
@@ -643,14 +644,43 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
 
         drawChannelRef.current = drawChannel
 
-        plotsRef.current.forEach((_, channel) => {
-            if (isFarFromScreenRef.current[channel]) {
-                staleChannelsRef.current.add(channel)
-            } else {
-                staleChannelsRef.current.delete(channel)
-                drawChannel(channel)
-            }
-        })
+        const view: LastDraw = {
+            plots: plotsRef.current,
+            windowSeconds,
+            plotWidth,
+            downsampling,
+            rightEdgeTimestamp,
+        }
+
+        const drawChannelsNearTheScreen = () => {
+            lastDrawRef.current = view
+
+            plotsRef.current.forEach((_, channel) => {
+                if (isFarFromScreenRef.current[channel]) {
+                    staleChannelsRef.current.add(channel)
+                } else {
+                    staleChannelsRef.current.delete(channel)
+                    drawChannel(channel)
+                }
+            })
+        }
+
+        const secondsUntilTheTraceMovesAPixel = secondsUntilAPixelOfMovement(
+            lastDrawRef.current,
+            view,
+            shownSeconds / (plotWidth * uPlot.pxRatio)
+        )
+
+        if (secondsUntilTheTraceMovesAPixel > 0) {
+            const timeout = setTimeout(
+                drawChannelsNearTheScreen,
+                secondsUntilTheTraceMovesAPixel * 1000
+            )
+            return () => clearTimeout(timeout)
+        }
+
+        drawChannelsNearTheScreen()
+        return undefined
     }, [
         timestamps,
         samples,
@@ -834,6 +864,16 @@ interface MergedBucket {
     points: Point[]
 }
 
+type LastDraw =
+    | {
+          plots: uPlot[]
+          windowSeconds: number
+          plotWidth: number
+          downsampling?: Downsampling
+          rightEdgeTimestamp: number
+      }
+    | undefined
+
 interface MergedBuckets {
     bucketSeconds: number
     channelCount: number
@@ -872,6 +912,27 @@ function valuesForChannel(
     channel: number
 ) {
     return timestamps.map((_, i) => samples[i * channelCount + channel])
+}
+
+function secondsUntilAPixelOfMovement(
+    lastDraw: LastDraw,
+    view: NonNullable<LastDraw>,
+    secondsPerPixel: number
+) {
+    const isSameView =
+        lastDraw?.plots === view.plots &&
+        lastDraw.windowSeconds === view.windowSeconds &&
+        lastDraw.plotWidth === view.plotWidth &&
+        lastDraw.downsampling === view.downsampling
+
+    const secondsSinceLastDraw =
+        view.rightEdgeTimestamp - (lastDraw?.rightEdgeTimestamp ?? NaN)
+
+    return isSameView &&
+        Number.isFinite(secondsPerPixel) &&
+        secondsSinceLastDraw >= 0
+        ? secondsPerPixel - secondsSinceLastDraw
+        : 0
 }
 
 function steadyAsTheWindowGrows(bucketSeconds: number) {

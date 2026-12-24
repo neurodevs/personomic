@@ -2420,6 +2420,83 @@ export default class StreamPlotTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async waitsUntilTheTraceWouldMoveAPixelBeforeRedrawing() {
+        await this.renderThenUpdate(
+            this.onePixelPerSecond([0, 100]),
+            this.onePixelPerSecond([0, 100, 100.5])
+        )
+
+        assert.isEqualDeep(
+            FakeUPlot.latest.data[0],
+            [0, 100],
+            'Did not wait until the trace would move a pixel before redrawing!'
+        )
+    }
+
+    @test()
+    protected static async redrawsOnceTheTraceWouldMoveAPixel() {
+        await this.renderThenUpdate(
+            this.onePixelPerSecond([0, 100]),
+            this.onePixelPerSecond([0, 100, 101])
+        )
+
+        assert.isEqualDeep(
+            FakeUPlot.latest.data[0],
+            [100, 101],
+            'Did not redraw once the trace would move a pixel!'
+        )
+    }
+
+    @test()
+    protected static async drawsTheLatestDataOnceAPixelOfTimeHasPassed() {
+        const tenthOfASecondPerPixel = { windowSeconds: 100, width: 1000 }
+
+        await this.renderThenUpdate(
+            { ...this.onePixelPerSecond([0, 100]), ...tenthOfASecondPerPixel },
+            {
+                ...this.onePixelPerSecond([0, 100, 100.05]),
+                ...tenthOfASecondPerPixel,
+            }
+        )
+
+        await act(() => new Promise((resolve) => setTimeout(resolve, 80)))
+
+        assert.isEqualDeep(
+            FakeUPlot.latest.data[0],
+            [100, 100.05],
+            'Did not draw the latest data once a pixel of time had passed!'
+        )
+    }
+
+    @test()
+    protected static async redrawsRightAwayWhenTheWindowChanges() {
+        await this.renderThenUpdate(this.onePixelPerSecond([0, 100]), {
+            ...this.onePixelPerSecond([0, 100, 100.5]),
+            windowSeconds: 50,
+        })
+
+        assert.isEqualDeep(
+            FakeUPlot.latest.data[0],
+            [100, 100.5],
+            'Did not redraw right away when the window changed!'
+        )
+    }
+
+    @test()
+    protected static async drawsRightAwayIntoRecreatedPlots() {
+        await this.renderThenUpdate(this.onePixelPerSecond([0, 100]), {
+            ...this.onePixelPerSecond([0, 100, 100.5]),
+            yLimits: { min: 0, max: 100 },
+        })
+
+        assert.isEqualDeep(
+            FakeUPlot.latest.data[0],
+            [100, 100.5],
+            'Did not draw right away into recreated plots!'
+        )
+    }
+
+    @test()
     protected static async hidesChannelsWhenClicked() {
         await this.render(this.twoChannels)
 
@@ -3439,6 +3516,15 @@ export default class StreamPlotTest extends AbstractPackageTest {
             samples: timestamps.flatMap((i) => [(i * 37) % 101, (i * 53) % 89]),
             timestamps,
             windowSeconds: Infinity,
+            width: 100,
+        }
+    }
+
+    private static onePixelPerSecond(timestamps: number[]) {
+        return {
+            samples: timestamps.map((_, i) => i),
+            timestamps,
+            windowSeconds: 100,
             width: 100,
         }
     }
