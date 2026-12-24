@@ -2168,8 +2168,22 @@ export default class StreamPlotTest extends AbstractPackageTest {
     }
 
     @test()
-    protected static async keepsEverySampleWithoutDownsampling() {
+    protected static async keepsMinAndMaxPerScreenPixelByDefault() {
         await this.render({ ...this.oneChannelMaxBeforeMin, width: 1 })
+
+        assert.isEqualDeep(
+            FakeUPlot.latest.data,
+            [
+                [1, 3],
+                [9, 1],
+            ],
+            'Did not keep min and max per screen pixel by default!'
+        )
+    }
+
+    @test()
+    protected static async keepsEverySampleWhenAtMostTwoPerScreenPixel() {
+        await this.render({ ...this.oneChannelMaxBeforeMin, width: 3 })
 
         assert.isEqualDeep(
             FakeUPlot.latest.data,
@@ -2177,7 +2191,24 @@ export default class StreamPlotTest extends AbstractPackageTest {
                 [0, 1, 2, 3, 4],
                 [5, 9, 3, 1, 4],
             ],
-            'Did not keep every sample without downsampling!'
+            'Did not keep every sample when at most two per screen pixel!'
+        )
+    }
+
+    @test()
+    protected static async countsScreenPixelsAtTheDisplaysPixelRatio() {
+        FakeUPlot.pxRatio = 3
+
+        try {
+            await this.render({ ...this.oneChannelMaxBeforeMin, width: 1 })
+        } finally {
+            FakeUPlot.pxRatio = 1
+        }
+
+        assert.isEqualDeep(
+            FakeUPlot.latest.data[0],
+            [0, 1, 2, 3, 4],
+            "Did not count screen pixels at the display's pixel ratio!"
         )
     }
 

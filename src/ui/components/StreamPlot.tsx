@@ -583,12 +583,13 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
 
         const firstVisible = firstIndexAtOrAfter(timestamps, leftEdgeTimestamp)
 
-        const pointsPerPixel = downsampling
-            ? pointsPerPixelByDownsampling[downsampling]
-            : 0
-
-        const numBuckets = (plotWidth * pointsPerPixel) / 2
+        const numBuckets = downsampling
+            ? (plotWidth * pointsPerPixelByDownsampling[downsampling]) / 2
+            : plotWidth * uPlot.pxRatio
         const bucketSeconds = shownSeconds / numBuckets
+
+        const isEverySampleDrawable =
+            !downsampling && timestamps.length - firstVisible <= 2 * numBuckets
 
         const drawChannel = (channel: number) => {
             const plot = plotsRef.current[channel]
@@ -601,7 +602,7 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
             const peakMarkers = peakMarkersByChannel?.[channel]
 
             const keptIndices =
-                numBuckets > 0
+                numBuckets > 0 && !isEverySampleDrawable
                     ? decimatedIndices(
                           { timestamps, values, peakMarkers },
                           firstVisible,
