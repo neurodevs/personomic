@@ -2650,8 +2650,10 @@ input.event-markers__name,
 
 .stream-plot__band-power-bar {
   width: 4px;
-  min-height: 1px;
-  transition: height 0.3s ease-out;
+  height: 100%;
+  transform: scaleY(max(var(--share), 0.1));
+  transform-origin: bottom;
+  transition: transform 0.3s ease-out;
 }
 
 .stream-plot__band-power {

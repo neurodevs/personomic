@@ -1687,8 +1687,10 @@ export default class StreamPlotTest extends AbstractPackageTest {
         await this.renderOscillating([10, 20])
 
         assert.isEqualDeep(
-            this.bandPowerBars.map((bar) => bar.style.height),
-            ['0%', '0%', '50%', '50%', '0%'],
+            this.bandPowerBars.map((bar) =>
+                bar.style.getPropertyValue('--share')
+            ),
+            ['0', '0', '0.5', '0.5', '0'],
             'Did not raise each bar to its band share of chart height!'
         )
     }
@@ -1698,8 +1700,10 @@ export default class StreamPlotTest extends AbstractPackageTest {
         await this.renderOscillating([10], { seconds: 3.5 })
 
         assert.isEqualDeep(
-            this.bandPowerBars.map((bar) => bar.style.height),
-            ['0%', '0%', '0%', '0%', '0%'],
+            this.bandPowerBars.map((bar) =>
+                bar.style.getPropertyValue('--share')
+            ),
+            ['0', '0', '0', '0', '0'],
             'Did not leave bars flat until band power window is filled!'
         )
     }
@@ -2572,6 +2576,35 @@ export default class StreamPlotTest extends AbstractPackageTest {
             numAssignments(),
             0,
             'Did not keep click handlers as new samples arrived!'
+        )
+    }
+
+    @test()
+    protected static async findsTheShownWindowWithoutReadingEveryTimestamp() {
+        const session = {
+            ...this.longTwoChannelSession(10000),
+            windowSeconds: 10,
+        }
+        const { rerender } = await this.render(session)
+
+        const next = this.longTwoChannelSession(10001)
+        const { samples: timestamps, reads } = this.countingReads(
+            next.timestamps
+        )
+
+        rerender(
+            <StreamPlot
+                name={this.plotName}
+                {...next}
+                timestamps={timestamps}
+                windowSeconds={10}
+            />
+        )
+
+        assert.isBelow(
+            reads.length,
+            500,
+            'Read every timestamp to find the shown window!'
         )
     }
 

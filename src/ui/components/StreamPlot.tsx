@@ -452,7 +452,7 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
 
                       return relativeBandPowersFor(
                           valuesOf(channel, from),
-                          Array.from(timestamps.slice(from)),
+                          timestamps.slice(from),
                           {
                               sampleRate: bandPowerSampleRate,
                               windowSeconds: bandPowerWindowSeconds,
@@ -1242,8 +1242,20 @@ function pointAt(series: ChannelSeries, i: number): Point {
 }
 
 function firstIndexAtOrAfter(timestamps: Values, cutoff: number) {
-    const index = timestamps.findIndex((timestamp) => timestamp >= cutoff)
-    return index === -1 ? timestamps.length : index
+    let low = 0
+    let high = timestamps.length
+
+    while (low < high) {
+        const middle = (low + high) >> 1
+
+        if (timestamps[middle] >= cutoff) {
+            high = middle
+        } else {
+            low = middle + 1
+        }
+    }
+
+    return low
 }
 
 interface PlotAppearance {
@@ -2141,7 +2153,7 @@ const minShareOfWindowReceived = 0.5
 
 function relativeBandPowersFor(
     values: number[],
-    timestamps: number[],
+    timestamps: Values,
     options: BandPowerOptions & { windowEnd: number }
 ) {
     const { sampleRate, windowSeconds, windowEnd } = options
@@ -2184,29 +2196,37 @@ function summedSegmentPowerSpectrumFor(values: number[]) {
     const segmentLength = hop * 2
     const fftLength = 2 ** Math.ceil(Math.log2(segmentLength))
 
-    const fft = createFft({ radix: fftLength })
+    const fft = fftsByLength.get(fftLength) ?? createFft({ radix: fftLength })
+    fftsByLength.set(fftLength, fft)
+
     const spectrum: number[] = new Array(fftLength).fill(0)
+    const padded: number[] = new Array(fftLength).fill(0)
 
     for (let start = 0; start + segmentLength <= values.length; start += hop) {
-        const segment = values.slice(start, start + segmentLength)
-        const mean = meanOf(segment)
+        let sum = 0
 
-        const tapered = segment.map(
-            (value, i) => (value - mean) * hannWeightAt(i, segmentLength)
-        )
+        for (let i = 0; i < segmentLength; i++) {
+            sum += values[start + i]
+        }
 
-        const { real, imaginary } = fft.forward([
-            ...tapered,
-            ...new Array(fftLength - segmentLength).fill(0),
-        ])
+        const mean = sum / segmentLength
 
-        real.forEach((re, bin) => {
-            spectrum[bin] += re ** 2 + imaginary[bin] ** 2
-        })
+        for (let i = 0; i < segmentLength; i++) {
+            padded[i] =
+                (values[start + i] - mean) * hannWeightAt(i, segmentLength)
+        }
+
+        const { real, imaginary } = fft.forward(padded)
+
+        for (let bin = 0; bin < fftLength; bin++) {
+            spectrum[bin] += real[bin] ** 2 + imaginary[bin] ** 2
+        }
     }
 
     return spectrum
 }
+
+const fftsByLength = new Map<number, ReturnType<typeof createFft>>()
 
 function hannWeightAt(index: number, length: number) {
     return 0.5 - 0.5 * Math.cos((2 * Math.PI * index) / length)

@@ -7,16 +7,20 @@ export interface BandPowersProps {
 const BandPowers: React.FC<BandPowersProps> = ({ powers }) => (
     <>
         <span className="stream-plot__band-power-bars" aria-hidden="true">
-            {frequencyBands.map((band, i) => (
-                <span
-                    key={band.name}
-                    className="stream-plot__band-power-bar"
-                    style={{
-                        height: `${percentOf(powers?.[i] ?? 0)}%`,
-                        backgroundColor: band.color,
-                    }}
-                />
-            ))}
+            {frequencyBands.map((band, i) => {
+                const style: BarStyle = {
+                    '--share': percentOf(powers?.[i] ?? 0) / 100,
+                    backgroundColor: band.color,
+                }
+
+                return (
+                    <span
+                        key={band.name}
+                        className="stream-plot__band-power-bar"
+                        style={style}
+                    />
+                )
+            })}
         </span>
         {frequencyBands.map((band, i) => (
             <span
@@ -40,6 +44,8 @@ const BandPowers: React.FC<BandPowersProps> = ({ powers }) => (
 )
 
 export default BandPowers
+
+type BarStyle = React.CSSProperties & { '--share': number }
 
 export const frequencyBands = [
     { name: 'Delta', minHz: 1, maxHz: 4, color: '#9085e9' },
