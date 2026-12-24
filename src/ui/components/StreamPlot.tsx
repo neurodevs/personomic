@@ -211,8 +211,11 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
         [peakSampleRate]
     )
 
-    const valuesOf = (channel: number) =>
-        valuesForChannel(samples, timestamps, channelCount, channel)
+    const valuesOf = (channel: number, from = 0) =>
+        Array.from(
+            { length: timestamps.length - from },
+            (_, offset) => samples[(from + offset) * channelCount + channel]
+        )
 
     const eachChannel = <T,>(valueFor: (channel: number) => T) =>
         Array.from({ length: channelCount }, (_, channel) => valueFor(channel))
@@ -270,28 +273,56 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
 
     const lastShownChannel = shownChannels[shownChannels.length - 1]
 
-    const detectedPeakTimestampsByChannel = useMemo(
-        () =>
-            peakDetector &&
-            !knownPeakTimestamps &&
-            eachChannel((channel) =>
-                isPeakChannel(channel)
-                    ? peakTimestampsFor(
-                          peakDetector,
-                          valuesOf(channel),
-                          timestamps
-                      )
-                    : new Set<number>()
-            ),
-        [
-            peakDetector,
-            peakDetectionTick,
-            channelCount,
-            peakChannels,
-            channelNames,
-            knownPeakTimestamps,
-        ]
-    )
+    const settledBeatsRef = useRef<(SettledBeats | undefined)[]>([])
+
+    const detectedPeakTimestampsByChannel = useMemo(() => {
+        if (!peakDetector || knownPeakTimestamps) {
+            return undefined
+        }
+
+        const span = {
+            earliest: timestamps[0],
+            latest: timestamps[timestamps.length - 1],
+        }
+
+        const firstDetected = (earlier: SettledBeats | undefined) =>
+            earlier && span.latest >= earlier.latest
+                ? firstIndexAtOrAfter(
+                      timestamps,
+                      span.latest - peakDetectionContextSeconds
+                  )
+                : 0
+
+        settledBeatsRef.current = eachChannel((channel) => {
+            if (!isPeakChannel(channel)) {
+                return undefined
+            }
+
+            const earlier = settledBeatsRef.current[channel]
+            const from = firstDetected(earlier)
+
+            return withNewlySettledBeats(
+                earlier,
+                peakTimestampsFor(
+                    peakDetector,
+                    valuesOf(channel, from),
+                    timestamps.slice(from)
+                ),
+                span
+            )
+        })
+
+        return settledBeatsRef.current.map(
+            (settled) => settled?.peakTimestamps ?? new Set<number>()
+        )
+    }, [
+        peakDetector,
+        peakDetectionTick,
+        channelCount,
+        peakChannels,
+        channelNames,
+        knownPeakTimestamps,
+    ])
 
     const knownPeakTimestampsByChannel = useMemo(
         () =>
@@ -903,15 +934,6 @@ function latestValuesWithUnits(values: number[], units: string) {
     return values
         .map((value) => `${Number(value.toFixed(1))}${separator}${units}`)
         .join(', ')
-}
-
-function valuesForChannel(
-    samples: number[],
-    timestamps: number[],
-    channelCount: number,
-    channel: number
-) {
-    return timestamps.map((_, i) => samples[i * channelCount + channel])
 }
 
 function secondsUntilAPixelOfMovement(
@@ -1797,10 +1819,63 @@ function secondsUntil(windowSeconds: number, received: ReceivedSpan) {
 }
 
 const beatSettlingSeconds = 1
+const peakSettlingSeconds = 4
+const peakDetectionContextSeconds = 12
 const minSecondsBetweenBeats = 0.25
 const plausibleSecondsBetweenBeats = { min: 0.3, max: 2 }
 const maxDeviationFromRecentBeats = 0.2
 const numRecentBeatsCompared = 5
+
+function withNewlySettledBeats(
+    earlier: SettledBeats | undefined,
+    detected: Set<number>,
+    span: { earliest: number; latest: number }
+): SettledBeats {
+    const continued =
+        earlier && span.latest >= earlier.latest
+            ? earlier
+            : { settled: [], settledUntil: -Infinity, latest: -Infinity }
+
+    const settleBefore = span.latest - peakSettlingSeconds
+    const detectedInOrder = [...detected].sort((a, b) => a - b)
+    const settled = [...continued.settled]
+
+    for (const beat of detectedInOrder) {
+        if (
+            beat > continued.settledUntil - minSecondsBetweenBeats &&
+            beat <= settleBefore &&
+            !isRightAfterLastOf(settled, beat)
+        ) {
+            settled.push(beat)
+        }
+    }
+
+    const kept = settled.filter((beat) => beat >= span.earliest)
+    const settledUntil = Math.max(continued.settledUntil, settleBefore)
+
+    const unsettled = detectedInOrder.filter(
+        (beat) => beat > settledUntil && !isRightAfterLastOf(kept, beat)
+    )
+
+    return {
+        settled: kept,
+        settledUntil,
+        latest: span.latest,
+        peakTimestamps: new Set([...kept, ...unsettled]),
+    }
+}
+
+function isRightAfterLastOf(beats: number[], beat: number) {
+    const last = beats[beats.length - 1]
+    return last !== undefined && Math.abs(beat - last) < minSecondsBetweenBeats
+}
+
+interface SettledBeats {
+    settled: number[]
+    settledUntil: number
+    latest: number
+    peakTimestamps?: Set<number>
+}
 
 function withSettledBeats(
     beats: number[],

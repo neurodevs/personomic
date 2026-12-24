@@ -1919,12 +1919,12 @@ export default class StreamPlotTest extends AbstractPackageTest {
 
     @test()
     protected static async countsBeatOnceWhenDetectedAgainSlightlyShifted() {
-        FakePpgDetector.peakTimestamps = [10, 11, 12.1, 13.1]
+        FakePpgDetector.peakTimestamps = [300, 301, 302.1, 303.1]
 
         await this.renderOneChannelThenAt(
-            [0, 10, 11, 12.1, 13.1, 301],
-            [0, 10, 11, 12.1, 13.1, 14.1, 302],
-            [10.05, 11, 12.1, 13.1, 14.1]
+            [0, 300, 301, 302.1, 303.1, 305],
+            [0, 300, 301, 302.1, 303.1, 304.1, 306],
+            [300, 301, 302.1, 303.15, 304.1]
         )
 
         assert.isEqual(
@@ -1940,8 +1940,8 @@ export default class StreamPlotTest extends AbstractPackageTest {
 
         await this.renderOneChannelThenAt(
             [0, 10, 11, 12.1, 301],
-            [200, 201, 202, 400],
-            [200, 201, 202]
+            [310, 311, 312, 314],
+            [310, 311, 312]
         )
 
         assert.isEqual(
@@ -2105,6 +2105,112 @@ export default class StreamPlotTest extends AbstractPackageTest {
                 [20, null, null],
             ],
             'Did not keep peak markers on peak samples between detections!'
+        )
+    }
+
+    @test()
+    protected static async keepsBeatsWhereTheySettledOnceFourSecondsOld() {
+        await this.detectBeatsThenAgain([3, 8], [3.5, 8.5])
+
+        assert.isTrue(
+            this.markedTimestamps.includes(3) &&
+                !this.markedTimestamps.includes(3.5),
+            'Did not keep beats where they settled once four seconds old!'
+        )
+    }
+
+    @test()
+    protected static async letsRecentBeatsMoveAsDataArrives() {
+        await this.detectBeatsThenAgain([3, 8], [3.5, 8.5])
+
+        assert.isTrue(
+            this.markedTimestamps.includes(8.5) &&
+                !this.markedTimestamps.includes(8),
+            'Did not let recent beats move as data arrived!'
+        )
+    }
+
+    @test()
+    protected static async settlesBeatThatMovedBackAcrossTheSettlingPoint() {
+        await this.detectBeatsThenAgain([6.1], [5.9])
+
+        assert.isEqualDeep(
+            this.markedTimestamps,
+            [5.9],
+            'Did not settle beat that moved back across the settling point!'
+        )
+    }
+
+    @test()
+    protected static async countsSettledBeatOnceWhenDetectedSlightlyLater() {
+        await this.detectBeatsThenAgain([5.9], [6.1])
+
+        assert.isEqualDeep(
+            this.markedTimestamps,
+            [5.9],
+            'Did not count settled beat once when detected slightly later!'
+        )
+    }
+
+    @test()
+    protected static async detectsBeatsAcrossAllSamplesAtFirst() {
+        await this.render(this.ppgUntil(30))
+
+        assert.isEqual(
+            FakePpgDetector.callsToRun[0].timestamps[0],
+            0,
+            'Did not detect beats across all samples at first!'
+        )
+    }
+
+    @test()
+    protected static async detectsBeatsInOnlyTheLatestTwelveSecondsAfterThat() {
+        const { rerender } = await this.render(this.ppgUntil(10))
+        rerender(<StreamPlot name={this.plotName} {...this.ppgUntil(30)} />)
+
+        assert.isEqual(
+            FakePpgDetector.callsToRun.at(-1)!.timestamps[0],
+            18,
+            'Did not detect beats in only the latest twelve seconds after that!'
+        )
+    }
+
+    @test()
+    protected static async keepsSettledBeatsOlderThanTheDetectedSpan() {
+        FakePpgDetector.peakTimestamps = [3]
+        const { rerender } = await this.render({
+            ...this.ppgUntil(10),
+            windowSeconds: Infinity,
+        })
+
+        FakePpgDetector.peakTimestamps = []
+        rerender(
+            <StreamPlot
+                name={this.plotName}
+                {...this.ppgUntil(30)}
+                windowSeconds={Infinity}
+            />
+        )
+
+        assert.isEqualDeep(
+            this.markedTimestamps,
+            [3],
+            'Did not keep settled beats older than the detected span!'
+        )
+    }
+
+    @test()
+    protected static async settlesBeatsAfreshWhenSamplesRestart() {
+        FakePpgDetector.peakTimestamps = [3]
+        const { rerender } = await this.render(this.ppgUntil(10))
+
+        FakePpgDetector.peakTimestamps = [2]
+        rerender(<StreamPlot name={this.plotName} {...this.ppgUntil(5)} />)
+
+        assert.isEqualDeep(
+            this.markedTimestamps,
+            [2],
+            'Did not settle beats afresh when samples restarted!'
         )
     }
 
@@ -3518,6 +3624,36 @@ export default class StreamPlotTest extends AbstractPackageTest {
             windowSeconds: Infinity,
             width: 100,
         }
+    }
+
+    private static async detectBeatsThenAgain(
+        firstBeats: number[],
+        laterBeats: number[]
+    ) {
+        FakePpgDetector.peakTimestamps = firstBeats
+        const { rerender } = await this.render(this.ppgUntil(10))
+
+        FakePpgDetector.peakTimestamps = laterBeats
+        rerender(<StreamPlot name={this.plotName} {...this.ppgUntil(12)} />)
+    }
+
+    private static ppgUntil(latestSeconds: number) {
+        const timestamps = Array.from(
+            { length: latestSeconds * 10 + 1 },
+            (_, i) => i / 10
+        )
+
+        return {
+            samples: timestamps.map((_, i) => i),
+            timestamps,
+            detectPeaks: { sampleRate: 64 },
+        }
+    }
+
+    private static get markedTimestamps() {
+        const [timestamps, , markers] = FakeUPlot.latest.data
+
+        return timestamps.filter((_, i) => markers[i] != null)
     }
 
     private static onePixelPerSecond(timestamps: number[]) {
