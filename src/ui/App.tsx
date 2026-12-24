@@ -28,10 +28,11 @@ const allViews = Object.keys(viewLabels) as View[]
 export interface AppProps {
     downsampling?: Downsampling
     isDemo?: boolean
+    headerControls?: React.ReactNode
 }
 
 const App: React.FC<AppProps> = (props: AppProps) => {
-    const { downsampling, isDemo = false } = props
+    const { downsampling, isDemo = false, headerControls } = props
 
     const views = isDemo ? allViews.filter((id) => id !== 'demo') : allViews
 
@@ -88,6 +89,9 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                         </button>
                     ))}
                 </div>
+                {headerControls && (
+                    <div className="app__header-controls">{headerControls}</div>
+                )}
             </header>
             <div
                 role="tabpanel"

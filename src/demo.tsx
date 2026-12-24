@@ -5,6 +5,7 @@ import './ui/styles.css'
 
 import AutoStart, { recordingAMuseSAthena } from './demo/AutoStart'
 import DemoWebSocket from './demo/DemoWebSocket'
+import DevSettings from './demo/DevSettings'
 import reloadWhenLeftIdle from './demo/reloadWhenLeftIdle'
 import clearPerformanceMeasuresEvery from './functions/clearPerformanceMeasuresEvery'
 import TourPlayer, { TourBackend } from './demo/TourPlayer'
@@ -34,15 +35,26 @@ const demoBackend: TourBackend = {
 
 const isAutoStarted = new URLSearchParams(location.search).has('autostart')
 
+const isDeployedAlone = import.meta.env.MODE === 'demo'
+
+const devSettings = isDeployedAlone ? undefined : (
+    <DevSettings
+        maxMinutes={() => DemoWebSocket.maxMinutesToSkip()}
+        onGenerateMinutes={(minutes) =>
+            DemoWebSocket.skipAhead(minutes * 60_000)
+        }
+    />
+)
+
 createRoot(document.getElementById('root')!).render(
     <StrictMode>
         {isAutoStarted ? (
             <AutoStart steps={recordingAMuseSAthena}>
-                <App isDemo />
+                <App isDemo headerControls={devSettings} />
             </AutoStart>
         ) : (
             <TourPlayer tours={tours} backend={demoBackend}>
-                <App isDemo />
+                <App isDemo headerControls={devSettings} />
             </TourPlayer>
         )}
     </StrictMode>

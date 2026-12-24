@@ -1,6 +1,7 @@
 import { test, assert } from '@neurodevs/node-tdd'
 
 import DemoWebSocket from '../../demo/DemoWebSocket'
+import simulatedDeviceOf from '../../demo/simulatedDevices'
 import AbstractPackageTest from '../AbstractPackageTest'
 
 export default class DemoWebSocketTest extends AbstractPackageTest {
@@ -267,6 +268,88 @@ export default class DemoWebSocketTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async streamsSkippedMinutesInChunksOfAtMostTenSeconds() {
+        const chunks = await this.chunksAfterSkipping(2 * 60_000)
+
+        assert.isEqualDeep(
+            chunks.map(({ samples }) => samples.length),
+            Array(12).fill(10 * 250),
+            'Did not stream skipped minutes in chunks of at most ten seconds!'
+        )
+    }
+
+    @test()
+    protected static async keepsTimestampsContinuousAcrossChunks() {
+        const chunks = await this.chunksAfterSkipping(2 * 60_000)
+        const timestamps = chunks.flatMap((chunk) => chunk.timestamps)
+
+        assert.isEqualDeep(
+            timestamps,
+            Array.from({ length: 2 * 60 * 250 }, (_, i) => i / 250),
+            'Did not keep timestamps continuous across chunks!'
+        )
+    }
+
+    @test()
+    protected static async offersNoMinutesToSkipWithoutASession() {
+        assert.isEqual(
+            DemoWebSocket.maxMinutesToSkip(),
+            0,
+            'Offered minutes to skip without a session!'
+        )
+    }
+
+    @test()
+    protected static async offersAsManyMinutesAsTheTabCanHold() {
+        DemoWebSocket.maxValuesHeld = this.zephyrValuesPerMinute * 10.5
+        await this.startZephyr()
+
+        assert.isEqual(
+            DemoWebSocket.maxMinutesToSkip(),
+            10,
+            'Did not offer as many minutes as the tab can hold!'
+        )
+    }
+
+    @test()
+    protected static async countsMinutesAlreadyStreamedAgainstWhatItCanHold() {
+        DemoWebSocket.maxValuesHeld = this.zephyrValuesPerMinute * 10.5
+        await this.startZephyr()
+
+        DemoWebSocket.skipAhead(3 * 60_000)
+        this.nowMs = 60_000
+
+        assert.isEqual(
+            DemoWebSocket.maxMinutesToSkip(),
+            6,
+            'Did not count minutes already streamed against what it can hold!'
+        )
+    }
+
+    @test()
+    protected static async forgetsSkippedTimeOnReset() {
+        DemoWebSocket.skipAhead(60_000)
+        DemoWebSocket.reset()
+
+        await this.command({
+            command: 'start',
+            devices: [{ deviceName: 'Zephyr BioHarness 3' }],
+        })
+        const ecgSocket = await this.openEegSocket()
+
+        const data = this.nextMessageOn(ecgSocket)
+        this.nowMs = 1000
+
+        const { samples } = await data
+
+        assert.isEqual(
+            samples.length,
+            250,
+            'Did not forget skipped time on reset!'
+        )
+    }
+
+    @test()
     protected static async reportsTheRunningSessionAfterStart() {
         await this.startMuse()
 
@@ -515,6 +598,52 @@ export default class DemoWebSocketTest extends AbstractPackageTest {
         const eegSocket = this.socketOn(8765)
         await new Promise<void>((resolve) => (eegSocket.onopen = resolve))
         return eegSocket
+    }
+
+    private static startZephyr() {
+        return this.command({
+            command: 'start',
+            devices: [{ deviceName: 'Zephyr BioHarness 3' }],
+        })
+    }
+
+    private static get zephyrValuesPerMinute() {
+        return (
+            60 *
+            simulatedDeviceOf('Zephyr BioHarness 3')!.streams.reduce(
+                (sum, stream) =>
+                    sum + stream.sampleRateHz * stream.channelNames.length,
+                0
+            )
+        )
+    }
+
+    private static async chunksAfterSkipping(ms: number) {
+        await this.command({
+            command: 'start',
+            devices: [{ deviceName: 'Zephyr BioHarness 3' }],
+        })
+        const ecgSocket = await this.openEegSocket()
+        const expected = (ms / 1000) * 250
+
+        return new Promise<{ samples: number[]; timestamps: number[] }[]>(
+            (resolve) => {
+                const chunks: { samples: number[]; timestamps: number[] }[] = []
+                let numReceived = 0
+
+                ecgSocket.onmessage = (event) => {
+                    const chunk = JSON.parse(event.data)
+                    chunks.push(chunk)
+                    numReceived += chunk.timestamps.length
+
+                    if (numReceived >= expected) {
+                        resolve(chunks)
+                    }
+                }
+
+                DemoWebSocket.skipAhead(ms)
+            }
+        )
     }
 
     private static nextMessageOn(socket: DemoWebSocket) {

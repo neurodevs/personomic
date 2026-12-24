@@ -1,6 +1,7 @@
 import simulatedDeviceOf, { SimulatedDevice } from './simulatedDevices'
 import { SimulatedStream, simulatedMuseModel } from './simulatedMuse'
 
+const maxSecondsPerPush = 10
 const orchestratorPort = 8763
 const deviceStatusPort = 8764
 const firstStreamPort = 8765
@@ -14,8 +15,10 @@ export default class DemoWebSocket {
     public static reconnectAfterMs = 2000
     public static resumeDataAfterMs = 1000
     public static clock = () => performance.now()
+    public static maxValuesHeld = 20_000_000
 
     private static session?: RunningSession
+    private static skippedMs = 0
     private static protocols = demoProtocols()
     private static statusSockets = new Set<DemoWebSocket>()
     private static signalTimeoutIds = new Set<ReturnType<typeof setTimeout>>()
@@ -63,7 +66,34 @@ export default class DemoWebSocket {
         this.onclose?.()
     }
 
+    public static skipAhead(ms: number) {
+        this.skippedMs += ms
+    }
+
+    public static maxMinutesToSkip() {
+        const { session } = this
+
+        if (!session) {
+            return 0
+        }
+
+        const valuesPerSecond = session.streams.reduce(
+            (sum, stream) =>
+                sum + stream.sampleRateHz * stream.channelNames.length,
+            0
+        )
+        const secondsHeld = (this.now() - session.startedAtMs) / 1000
+        const secondsLeft = this.maxValuesHeld / valuesPerSecond - secondsHeld
+
+        return Math.max(0, Math.floor(secondsLeft / 60))
+    }
+
+    private static now() {
+        return this.clock() + this.skippedMs
+    }
+
     public static reset() {
+        this.skippedMs = 0
         this.cancelSignalTimeouts()
         this.session = undefined
         this.protocols = demoProtocols()
@@ -130,15 +160,20 @@ export default class DemoWebSocket {
         const numDueAt = (ms: number) =>
             Math.floor(((ms - startedAtMs) / 1000) * sampleRateHz)
 
-        let numPushed = numDueAt(DemoWebSocket.clock())
+        let numPushed = numDueAt(DemoWebSocket.now())
 
         this.pushIntervalId = setInterval(() => {
-            const numDue = numDueAt(DemoWebSocket.clock())
+            const numDueNow = numDueAt(DemoWebSocket.now())
 
             if (DemoWebSocket.session?.isDataPaused) {
-                numPushed = numDue
+                numPushed = numDueNow
                 return
             }
+
+            const numDue = Math.min(
+                numDueNow,
+                numPushed + maxSecondsPerPush * sampleRateHz
+            )
 
             if (numDue <= numPushed) {
                 return
@@ -196,7 +231,7 @@ export default class DemoWebSocket {
         this.session = {
             devices: started,
             xdfRecordPath,
-            startedAtMs: this.clock(),
+            startedAtMs: this.now(),
             state: 'streaming',
             isDataPaused: false,
             streams: started.flatMap((device) =>

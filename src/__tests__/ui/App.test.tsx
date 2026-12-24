@@ -27,6 +27,17 @@ export default class AppTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async showsGivenControlsAtTheEndOfTheHeader() {
+        render(<App headerControls={<button type="button">Extra</button>} />)
+
+        assert.isEqual(
+            screen.getByRole('banner').lastElementChild,
+            screen.getByRole('button', { name: 'Extra' }).parentElement,
+            'Did not show given controls at the end of the header!'
+        )
+    }
+
+    @test()
     protected static async passesDownsamplingToMonitor() {
         render(<App downsampling="medium" />)
 
