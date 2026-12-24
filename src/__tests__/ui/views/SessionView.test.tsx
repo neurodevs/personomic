@@ -347,13 +347,13 @@ export default class SessionViewTest extends AbstractPackageTest {
     }
 
     @test()
-    protected static async detectsPeaksOnlyOnInfraredPpg() {
+    protected static async detectsPeaksOnInfraredPpgAndAthenaPulseOptics() {
         render(<SessionView />)
 
         assert.isEqualDeep(
             lastStreamMonitorProps?.streamOptions?.PPG?.detectPeaks?.channels,
-            ['INFRARED'],
-            'Did not detect peaks only on infrared PPG!'
+            ['INFRARED', 'OPTICS_RO_NIR', 'OPTICS_RO_RED', 'OPTICS_RI_RED'],
+            'Did not detect peaks on infrared PPG and Athena pulse optics!'
         )
     }
 
@@ -1421,7 +1421,11 @@ export default class SessionViewTest extends AbstractPackageTest {
         act(() => this.orchestratorSocket.receive({}))
 
         assert.isEqualDeep(
-            [beforeClick, whileWaiting, lastStreamMonitorProps?.isBeforeConnect],
+            [
+                beforeClick,
+                whileWaiting,
+                lastStreamMonitorProps?.isBeforeConnect,
+            ],
             [true, false, false],
             'Did not tell monitor it is before connect until Connect was clicked!'
         )

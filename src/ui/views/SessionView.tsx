@@ -59,7 +59,12 @@ const streamOptions: Record<string, StreamOptions> = {
     },
     PPG: {
         detectPeaks: {
-            channels: ['INFRARED'],
+            channels: [
+                'INFRARED',
+                'OPTICS_RO_NIR',
+                'OPTICS_RO_RED',
+                'OPTICS_RI_RED',
+            ],
             heartRateWindowSeconds: 30,
             hrvWindowSeconds: 300,
             hrvProvisionalAfterSeconds: 30,
