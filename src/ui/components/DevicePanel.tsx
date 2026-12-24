@@ -224,8 +224,10 @@ const DevicePanel: React.FC<DevicePanelProps> = ({
                     }
                 />
             )}
-            {hasStreams && !arePlotsHidden && (
-                <div className={deviceStreamsClassName}>{children}</div>
+            {hasStreams && (
+                <div className={deviceStreamsClassName} hidden={arePlotsHidden}>
+                    {children}
+                </div>
             )}
         </section>
     )

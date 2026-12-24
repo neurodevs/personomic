@@ -436,13 +436,22 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
         () =>
             bandPowerSampleRate !== undefined &&
             bandPowerWindowSeconds !== undefined
-                ? eachChannel((channel) =>
-                      relativeBandPowersFor(valuesOf(channel), timestamps, {
-                          sampleRate: bandPowerSampleRate,
-                          windowSeconds: bandPowerWindowSeconds,
-                          windowEnd: bandPowerWindowEnd,
-                      })
-                  )
+                ? eachChannel((channel) => {
+                      const from = lastIndexAtOrBefore(
+                          timestamps,
+                          bandPowerWindowEnd - bandPowerWindowSeconds
+                      )
+
+                      return relativeBandPowersFor(
+                          valuesOf(channel, from),
+                          timestamps.slice(from),
+                          {
+                              sampleRate: bandPowerSampleRate,
+                              windowSeconds: bandPowerWindowSeconds,
+                              windowEnd: bandPowerWindowEnd,
+                          }
+                      )
+                  })
                 : undefined,
         [
             bandPowerSampleRate,
@@ -625,6 +634,10 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
     ])
 
     useEffect(() => {
+        if (plotWidth === 0) {
+            return undefined
+        }
+
         const drawChannel = (channel: number) => {
             const plot = plotsRef.current[channel]
 
@@ -651,7 +664,7 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
 
             mergedBucketsRef.current[channel] = merged
 
-            const points =
+            const pointsOf = () =>
                 merged?.buckets.flatMap((bucket) => bucket.points) ??
                 pointsBetween(series, firstVisible, timestamps.length)
 
@@ -659,6 +672,12 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
                 all.map((point) => (point.isPeak ? point.value : null))
 
             const summaries = merged?.buckets.map((bucket) => bucket.summary)
+
+            const dataOfPoints = (points: Point[]): uPlot.AlignedData => [
+                points.map((point) => point.timestamp),
+                points.map((point) => point.value),
+                ...(series.peakTimestamps ? [peakMarkersOf(points)] : []),
+            ]
 
             plot.batch(() => {
                 plot.setData(
@@ -672,13 +691,7 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
                               summaries.map((summary) => summary.max),
                               summaries.map((summary) => summary.min),
                           ]
-                        : [
-                              points.map((point) => point.timestamp),
-                              points.map((point) => point.value),
-                              ...(series.peakTimestamps
-                                  ? [peakMarkersOf(points)]
-                                  : []),
-                          ]
+                        : dataOfPoints(pointsOf())
                 )
 
                 if (rightEdgeTimestamp !== undefined) {
@@ -2196,6 +2209,10 @@ function durationLabelFor(seconds: number) {
     return seconds < 60
         ? `${seconds}s`
         : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+function lastIndexAtOrBefore(timestamps: number[], timestamp: number) {
+    return Math.max(0, firstIndexAfter(timestamps, timestamp) - 1)
 }
 
 function firstIndexAfter(timestamps: number[], timestamp: number) {

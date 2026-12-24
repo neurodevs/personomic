@@ -2754,6 +2754,20 @@ export default class StreamMonitorTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async showsTheSamePlotsAgainRatherThanStartingThemOver() {
+        await this.renderWithFakePlot()
+        const plotsBefore = this.plotElementsOf(this.deviceName)
+
+        this.clickDeviceCard()
+        this.clickDeviceCard()
+
+        assert.isTrue(
+            plotsBefore.every((plot) => plot.isConnected),
+            'Started plots over when showing them again!'
+        )
+    }
+
+    @test()
     protected static async keepsPlotsWhenPlotIsClicked() {
         await this.renderWithFakePlot()
 
@@ -4540,11 +4554,16 @@ export default class StreamMonitorTest extends AbstractPackageTest {
     }
 
     private static shownPlotsOf(deviceName: string) {
+        return this.plotElementsOf(deviceName)
+            .filter((plot) => !plot.closest('[hidden]'))
+            .map((plot) => plot.getAttribute('data-testid'))
+    }
+
+    private static plotElementsOf(deviceName: string) {
         return Array.from(
             screen
                 .getByTestId(`device-${deviceName}`)
-                .querySelectorAll('[data-testid^="stream-plot-"]'),
-            (plot) => plot.getAttribute('data-testid')
+                .querySelectorAll('[data-testid^="stream-plot-"]')
         )
     }
 

@@ -1951,6 +1951,10 @@ input.event-markers__name,
   cursor: default;
 }
 
+.stream-monitor__device-streams[hidden] {
+  display: none;
+}
+
 .stream-monitor__device-header {
   display: flex;
   align-items: center;

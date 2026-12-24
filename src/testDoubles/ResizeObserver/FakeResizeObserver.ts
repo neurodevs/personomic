@@ -1,5 +1,6 @@
 export default class FakeResizeObserver {
     public static instances: FakeResizeObserver[] = []
+    public static initialWidth = 800
 
     public observed: Element[] = []
     public isDisconnected = false
@@ -13,6 +14,7 @@ export default class FakeResizeObserver {
 
     public observe(element: Element) {
         this.observed.push(element)
+        this.resize(FakeResizeObserver.initialWidth)
     }
 
     public unobserve() {}
@@ -34,5 +36,6 @@ export default class FakeResizeObserver {
 
     public static resetTestDouble() {
         this.instances = []
+        this.initialWidth = 800
     }
 }

@@ -2552,6 +2552,51 @@ export default class StreamPlotTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async readsOnlyBandPowerWindowWhenUpdatingBandPowers() {
+        const bandPowers = { sampleRate: 1, windowSeconds: 4 }
+
+        const { rerender } = await this.render({
+            ...this.longTwoChannelSession(1000),
+            bandPowers,
+        })
+
+        const { samples, reads } = this.countingReads(
+            this.longTwoChannelSession(1010).samples
+        )
+
+        rerender(
+            <StreamPlot
+                name={this.plotName}
+                {...this.longTwoChannelSession(1010)}
+                samples={samples}
+                bandPowers={bandPowers}
+            />
+        )
+
+        assert.isBelow(
+            reads.length,
+            200,
+            'Did not read only the band power window when updating band powers!'
+        )
+    }
+
+    @test()
+    protected static async drawsNothingUntilItsWidthIsKnown() {
+        FakeResizeObserver.initialWidth = 0
+
+        await this.render({
+            ...this.longTwoChannelSession(1000),
+            width: undefined,
+        })
+
+        assert.isEqualDeep(
+            FakeUPlot.instances.map((plot) => plot.data[0].length),
+            [0, 0],
+            'Drew before its width was known!'
+        )
+    }
+
+    @test()
     protected static async keepsEarlierBucketsAsTheAllWindowGrows() {
         const { rerender } = await this.render(this.longTwoChannelSession(1000))
         const earlierTimestamps = FakeUPlot.instances[0].data[0].slice(0, 150)
