@@ -1,6 +1,10 @@
 import { test, assert } from '@neurodevs/node-tdd'
 
-import simulatedMuseStreams, { SimulatedStream } from '../../demo/simulatedMuse'
+import { motionAt } from '../../demo/simulatedBody'
+import simulatedMuseStreams, {
+    SimulatedStream,
+    loopingMuseStreams,
+} from '../../demo/simulatedMuse'
 import AbstractPackageTest from '../AbstractPackageTest'
 
 export default class SimulatedMuseTest extends AbstractPackageTest {
@@ -49,8 +53,8 @@ export default class SimulatedMuseTest extends AbstractPackageTest {
     }
 
     @test()
-    protected static async repeatsEveryTenSecondsSoLoopsAreSeamless() {
-        simulatedMuseStreams.forEach(({ type, sampleRateHz, sampleAt }) => {
+    protected static async loopsTheRecordedStreamsSeamlesslyEveryTenSeconds() {
+        loopingMuseStreams.forEach(({ type, sampleRateHz, sampleAt }) => {
             const samplesPerLoop = 10 * sampleRateHz
 
             for (const index of [0, 1, 777]) {
@@ -65,6 +69,44 @@ export default class SimulatedMuseTest extends AbstractPackageTest {
                 })
             }
         })
+    }
+
+    @test()
+    protected static async neverRepeatsTheLiveStreamsEveryTenSeconds() {
+        simulatedMuseStreams.forEach(({ type, sampleRateHz, sampleAt }) => {
+            const samplesPerLoop = 10 * sampleRateHz
+
+            assert.isFalse(
+                sampleAt(777).every(
+                    (value, channel) =>
+                        Math.abs(
+                            sampleAt(777 + samplesPerLoop)[channel] - value
+                        ) < 1e-6
+                ),
+                `Repeated live ${type} every ten seconds!`
+            )
+        })
+    }
+
+    @test()
+    protected static async showsMovementOnPpgAndAccelerometerTogether() {
+        const t = this.firstMomentOfMovement()
+        const ppgIndex = Math.round(t * 64)
+        const accelIndex = Math.round(t * 52)
+
+        const ppgShift = Math.abs(
+            this.streamOf('PPG').sampleAt(ppgIndex)[1] -
+                this.loopingStreamOf('PPG').sampleAt(ppgIndex)[1]
+        )
+        const accelShift = Math.abs(
+            this.streamOf('ACCEL').sampleAt(accelIndex)[0] -
+                this.loopingStreamOf('ACCEL').sampleAt(accelIndex)[0]
+        )
+
+        assert.isTrue(
+            ppgShift > 30 && accelShift > 0.05,
+            `Did not show movement on PPG (${ppgShift}) and accelerometer (${accelShift}) together!`
+        )
     }
 
     @test()
@@ -105,6 +147,20 @@ export default class SimulatedMuseTest extends AbstractPackageTest {
             Math.abs(z - 1) < 0.1,
             `Felt ${z} g on the Z axis instead of about 1 g!`
         )
+    }
+
+    private static firstMomentOfMovement() {
+        for (let t = 0; t < 600; t += 0.01) {
+            if (Math.abs(motionAt(t)) > 0.9) {
+                return t
+            }
+        }
+
+        throw new Error('Never moved in ten minutes!')
+    }
+
+    private static loopingStreamOf(type: string) {
+        return loopingMuseStreams.find((stream) => stream.type === type)!
     }
 
     private static streamOf(type: string) {

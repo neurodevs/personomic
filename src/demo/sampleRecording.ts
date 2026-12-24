@@ -1,6 +1,7 @@
 import buildXdfFile, { XdfTestChunk } from '../testDoubles/Xdf/buildXdfFile'
-import simulatedMuseStreams, {
+import {
     SimulatedStream,
+    loopingMuseStreams,
     simulatedLoopSeconds,
     simulatedMuse,
     simulatedMuseModel,
@@ -12,7 +13,7 @@ const maxSamplesCountedInOneByte = 255
 
 export default function sampleRecording() {
     const xdf = buildXdfFile(
-        simulatedMuseStreams.map((stream) => {
+        loopingMuseStreams.map((stream) => {
             const { type, channelNames, sampleRateHz } = stream
 
             return {

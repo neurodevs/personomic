@@ -1,10 +1,8 @@
+import { driftAt, heartbeatTimeAt, motionAt, noiseAt } from './simulatedBody'
 import simulatedMuseStreams, {
     SimulatedStream,
-    brainwavesAt,
-    noiseAt,
-    pulseAt,
+    livingBody,
     simulatedMuse,
-    swayAt,
 } from './simulatedMuse'
 
 export default function simulatedDeviceOf(
@@ -54,8 +52,7 @@ const simulatorsByDeviceName: Record<
             streamOf('EEG', cgxEegChannels, 500, (t, index) =>
                 cgxEegChannels.map(
                     (_, channel) =>
-                        brainwavesAt(t, channel) +
-                        6 * noiseAt(index, channel + 40)
+                        eegAt(t, channel) + 6 * noiseAt(index, channel + 40)
                 )
             ),
             streamOf('ACCEL', ['X_ACCEL', 'Y_ACCEL', 'Z_ACCEL'], 500, (t, i) =>
@@ -95,7 +92,7 @@ const simulatorsByDeviceName: Record<
             }),
             streamOf('PPG', athenaOpticsChannels, 64, (t, index) =>
                 athenaOpticsChannels.map((name, channel) =>
-                    opticsAt(name, pulseAt(t), noiseAt(index, channel + 60))
+                    opticsAt(name, t, noiseAt(index, channel + 60), channel)
                 )
             ),
             streamOf('IMU', athenaImuChannels, 52, (_, index) => [
@@ -133,19 +130,23 @@ const simulatorsByDeviceName: Record<
         },
         streams: [
             streamOf('ECG', ['ECG'], 250, (t, index) => [
-                ecgAt(t) + 0.02 * noiseAt(index, 80),
+                ecgAt(t) + 0.02 * noiseAt(index, 80) + 0.4 * motionAt(t),
             ]),
             streamOf('RESP', ['Respiration'], zephyrSlowRateHz, (t, index) => [
                 512 +
                     180 * Math.sin(2 * Math.PI * 0.25 * t) +
-                    4 * noiseAt(index, 81),
+                    4 * noiseAt(index, 81) +
+                    40 * driftAt(t, 81) +
+                    120 * motionAt(t),
             ]),
             streamOf('ACCEL', ['X', 'Y', 'Z'], 50, (t, index) => {
                 const [x, y, z] = accelerationAt(t, index)
                 return [-z, x, y]
             }),
             streamOf('RR', ['RtoR'], zephyrSlowRateHz, (t) => [
-                Math.round(1000 / heartBeatsPerSecond + 40 * breathingAt(t)),
+                Math.round(
+                    1000 / heartBeatsPerSecondAt(t) + 40 * breathingAt(t)
+                ),
             ]),
         ],
     }),
@@ -264,7 +265,12 @@ function withoutMuseAuxChannel(eeg: SimulatedStream): SimulatedStream {
     }
 }
 
-function opticsAt(channelName: string, pulse: number, noise: number) {
+function opticsAt(
+    channelName: string,
+    t: number,
+    noise: number,
+    channel: number
+) {
     const [baseline, pulseHeight] = channelName.endsWith('_NIR')
         ? [1200, 50]
         : channelName.endsWith('_IR')
@@ -273,7 +279,23 @@ function opticsAt(channelName: string, pulse: number, noise: number) {
             ? [600, 35]
             : [30, 0]
 
-    return baseline + pulseHeight * pulse + 0.5 * noise
+    const movementScale = baseline / 8
+
+    return (
+        baseline +
+        pulseHeight * body.pulseAt(t) +
+        0.5 * noise +
+        (movementScale / 6) * driftAt(t, channel + 60) +
+        movementScale * motionAt(t)
+    )
+}
+
+function eegAt(t: number, channel: number) {
+    return (
+        body.brainwavesAt(t, channel) +
+        8 * driftAt(t, channel + 40) +
+        80 * motionAt(t) * (channel % 2 === 0 ? 1 : -0.7)
+    )
 }
 
 function exgAt(exgType: string, t: number, channel: number) {
@@ -283,7 +305,7 @@ function exgAt(exgType: string, t: number, channel: number) {
         case 'EMG':
             return 40 * muscleBurstAt(t) * Math.sin(2 * Math.PI * 87 * t)
         default:
-            return brainwavesAt(t, channel)
+            return eegAt(t, channel)
     }
 }
 
@@ -293,7 +315,8 @@ function muscleBurstAt(t: number) {
 }
 
 function ecgAt(t: number) {
-    const phase = (t * heartBeatsPerSecond + 0.04 * breathingAt(t)) % 1
+    const phase =
+        (heartbeatTimeAt(t) * heartBeatsPerSecond + 0.04 * breathingAt(t)) % 1
 
     return (
         wave(phase, 0.1, 0.025, 0.15) +
@@ -308,19 +331,29 @@ function wave(phase: number, center: number, width: number, height: number) {
     return height * Math.exp(-(((phase - center) / width) ** 2))
 }
 
+function heartBeatsPerSecondAt(t: number) {
+    const span = 0.05
+    const beatTimePassed = heartbeatTimeAt(t + span) - heartbeatTimeAt(t - span)
+
+    return (heartBeatsPerSecond * beatTimePassed) / (2 * span)
+}
+
 function breathingAt(t: number) {
     return Math.sin(2 * Math.PI * 0.2 * t)
 }
 
 function accelerationAt(t: number, index: number) {
-    const sway = swayAt(t)
+    const sway = body.swayAt(t)
+    const motion = motionAt(t)
 
     return [
-        0.04 * sway + 0.003 * noiseAt(index, 90),
-        -0.02 * sway + 0.003 * noiseAt(index, 91),
-        0.99 + 0.003 * noiseAt(index, 92),
+        0.04 * sway + 0.003 * noiseAt(index, 90) + 0.3 * motion,
+        -0.02 * sway + 0.003 * noiseAt(index, 91) - 0.2 * motion,
+        0.99 + 0.003 * noiseAt(index, 92) + 0.15 * motion,
     ]
 }
+
+const body = livingBody()
 
 function round(value: number) {
     return Math.round(value * 100) / 100
