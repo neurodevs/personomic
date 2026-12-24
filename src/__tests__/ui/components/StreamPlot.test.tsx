@@ -2293,6 +2293,133 @@ export default class StreamPlotTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async readsOnlyNewSamplesOfChannelsFarFromTheScreen() {
+        const { rerender } = await this.render(this.longTwoChannelSession(1000))
+
+        this.reportNearScreen([true, false])
+
+        const { samples, reads } = this.countingReads(
+            this.longTwoChannelSession(1010).samples
+        )
+
+        rerender(
+            <StreamPlot
+                name={this.plotName}
+                {...this.longTwoChannelSession(1010)}
+                samples={samples}
+            />
+        )
+
+        assert.isEqualDeep(
+            reads.filter((index) => index % 2 === 1).length,
+            10,
+            'Did not read only new samples of channels far from the screen!'
+        )
+    }
+
+    @test()
+    protected static async mergesOnlyNewSamplesAsTheyArrive() {
+        const { rerender } = await this.render(this.longTwoChannelSession(1000))
+
+        const { samples, reads } = this.countingReads(
+            this.longTwoChannelSession(1010).samples
+        )
+
+        rerender(
+            <StreamPlot
+                name={this.plotName}
+                {...this.longTwoChannelSession(1010)}
+                samples={samples}
+            />
+        )
+
+        assert.isBelow(
+            reads.length,
+            200,
+            'Did not merge only new samples as they arrived!'
+        )
+    }
+
+    @test()
+    protected static async keepsEarlierBucketsAsTheAllWindowGrows() {
+        const { rerender } = await this.render(this.longTwoChannelSession(1000))
+        const earlierTimestamps = FakeUPlot.instances[0].data[0].slice(0, 150)
+
+        rerender(
+            <StreamPlot
+                name={this.plotName}
+                {...this.longTwoChannelSession(1010)}
+            />
+        )
+
+        assert.isEqualDeep(
+            FakeUPlot.instances[0].data[0].slice(0, 150),
+            earlierTimestamps,
+            'Did not keep earlier buckets as the All window grew!'
+        )
+    }
+
+    @test('in the All window', Infinity)
+    @test('in a window that moves', 300)
+    protected static async mergesTheSameWhetherSamplesArriveAtOnceOrOverTime(
+        windowSeconds: number
+    ) {
+        const { rerender, unmount } = await this.render({
+            ...this.longTwoChannelSession(500),
+            windowSeconds,
+        })
+
+        for (const numSamples of [700, 701, 900, 1000]) {
+            rerender(
+                <StreamPlot
+                    name={this.plotName}
+                    {...this.longTwoChannelSession(numSamples)}
+                    windowSeconds={windowSeconds}
+                />
+            )
+        }
+
+        const mergedOverTime = FakeUPlot.instances.map((plot) => plot.data)
+        unmount()
+
+        await this.render({
+            ...this.longTwoChannelSession(1000),
+            windowSeconds,
+        })
+
+        assert.isEqualDeep(
+            FakeUPlot.instances.slice(-2).map((plot) => plot.data),
+            mergedOverTime,
+            'Did not merge the same whether samples arrived at once or over time!'
+        )
+    }
+
+    @test()
+    protected static async mergesAfreshWhenSamplesRestart() {
+        const { rerender, unmount } = await this.render(
+            this.longTwoChannelSession(1000)
+        )
+
+        const restarted = {
+            ...this.longTwoChannelSession(980),
+            samples: this.longTwoChannelSession(980).samples.map((v) => -v),
+        }
+
+        rerender(<StreamPlot name={this.plotName} {...restarted} />)
+
+        const mergedAfterRestart = FakeUPlot.instances.map((plot) => plot.data)
+        unmount()
+
+        await this.render(restarted)
+
+        assert.isEqualDeep(
+            FakeUPlot.instances.slice(-2).map((plot) => plot.data),
+            mergedAfterRestart,
+            'Did not merge afresh when samples restarted!'
+        )
+    }
+
+    @test()
     protected static async hidesChannelsWhenClicked() {
         await this.render(this.twoChannels)
 
@@ -3303,6 +3430,33 @@ export default class StreamPlotTest extends AbstractPackageTest {
     private static readonly oneChannelMaxBeforeMin = {
         samples: [5, 9, 3, 1, 4],
         timestamps: [0, 1, 2, 3, 4],
+    }
+
+    private static longTwoChannelSession(numSamples: number) {
+        const timestamps = Array.from({ length: numSamples }, (_, i) => i)
+
+        return {
+            samples: timestamps.flatMap((i) => [(i * 37) % 101, (i * 53) % 89]),
+            timestamps,
+            windowSeconds: Infinity,
+            width: 100,
+        }
+    }
+
+    private static countingReads(samples: number[]) {
+        const reads: number[] = []
+
+        return {
+            samples: new Proxy(samples, {
+                get(target, key, receiver) {
+                    if (typeof key === 'string' && /^\d+$/.test(key)) {
+                        reads.push(Number(key))
+                    }
+                    return Reflect.get(target, key, receiver)
+                },
+            }),
+            reads,
+        }
     }
 
     private static drawTimeMarker(

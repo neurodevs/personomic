@@ -90,6 +90,7 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
     const isFarFromScreenRef = useRef<boolean[]>([])
     const staleChannelsRef = useRef(new Set<number>())
     const drawChannelRef = useRef<(channel: number) => void>(() => {})
+    const mergedBucketsRef = useRef<(MergedBuckets | undefined)[]>([])
 
     const [containerWidth, setContainerWidth] = useState(0)
     const plotWidth = width ?? containerWidth
@@ -209,13 +210,11 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
         [peakSampleRate]
     )
 
-    const valuesByChannel = useMemo(
-        () =>
-            Array.from({ length: channelCount }, (_, channel) =>
-                valuesForChannel(samples, timestamps, channelCount, channel)
-            ),
-        [samples, timestamps, channelCount]
-    )
+    const valuesOf = (channel: number) =>
+        valuesForChannel(samples, timestamps, channelCount, channel)
+
+    const eachChannel = <T,>(valueFor: (channel: number) => T) =>
+        Array.from({ length: channelCount }, (_, channel) => valueFor(channel))
 
     const occurrencesRef = useRef<ValueOccurrences[]>([])
     const lastCountedTimestampRef = useRef(-Infinity)
@@ -227,7 +226,7 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
             occurrencesRef.current.length !== channelCount ||
             latestTimestamp < lastCountedTimestampRef.current
         ) {
-            occurrencesRef.current = valuesByChannel.map(noOccurrences)
+            occurrencesRef.current = eachChannel(noOccurrences)
             lastCountedTimestampRef.current = -Infinity
         }
 
@@ -236,16 +235,19 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
             lastCountedTimestampRef.current
         )
 
-        valuesByChannel.forEach((values, channel) => {
-            for (let i = firstUncounted; i < values.length; i++) {
-                countOccurrence(occurrencesRef.current[channel], values[i])
+        for (let i = firstUncounted; i < timestamps.length; i++) {
+            for (let channel = 0; channel < channelCount; channel++) {
+                countOccurrence(
+                    occurrencesRef.current[channel],
+                    samples[i * channelCount + channel]
+                )
             }
-        })
+        }
 
         if (latestTimestamp !== undefined) {
             lastCountedTimestampRef.current = latestTimestamp
         }
-    }, [timestamps, valuesByChannel])
+    }, [timestamps, samples])
 
     const peakDetectionTick = Math.floor(
         timestamps[timestamps.length - 1] / peakDetectionIntervalSeconds
@@ -271,9 +273,13 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
         () =>
             peakDetector &&
             !knownPeakTimestamps &&
-            valuesByChannel.map((values, channel) =>
+            eachChannel((channel) =>
                 isPeakChannel(channel)
-                    ? peakTimestampsFor(peakDetector, values, timestamps)
+                    ? peakTimestampsFor(
+                          peakDetector,
+                          valuesOf(channel),
+                          timestamps
+                      )
                     : new Set<number>()
             ),
         [
@@ -290,7 +296,7 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
         () =>
             peakDetector &&
             knownPeakTimestamps &&
-            valuesByChannel.map((_, channel) =>
+            eachChannel((channel) =>
                 isPeakChannel(channel)
                     ? peakTimestampsWithin(
                           knownPeakTimestamps[channel] ?? [],
@@ -312,18 +318,6 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
         knownPeakTimestampsByChannel ||
         detectedPeakTimestampsByChannel ||
         undefined
-
-    const peakMarkersByChannel = useMemo(
-        () =>
-            peakTimestampsByChannel?.map((peakTimestamps, channel) =>
-                timestamps.map((timestamp, i) =>
-                    peakTimestamps.has(timestamp)
-                        ? valuesByChannel[channel][i]
-                        : null
-                )
-            ),
-        [peakTimestampsByChannel, valuesByChannel]
-    )
 
     const hasPeakMarkers = peakDetector !== undefined
 
@@ -408,8 +402,8 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
         () =>
             bandPowerSampleRate !== undefined &&
             bandPowerWindowSeconds !== undefined
-                ? valuesByChannel.map((values) =>
-                      relativeBandPowersFor(values, timestamps, {
+                ? eachChannel((channel) =>
+                      relativeBandPowersFor(valuesOf(channel), timestamps, {
                           sampleRate: bandPowerSampleRate,
                           windowSeconds: bandPowerWindowSeconds,
                           windowEnd: bandPowerWindowEnd,
@@ -586,7 +580,9 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
         const numBuckets = downsampling
             ? (plotWidth * pointsPerPixelByDownsampling[downsampling]) / 2
             : plotWidth * uPlot.pxRatio
-        const bucketSeconds = shownSeconds / numBuckets
+        const bucketSeconds = downsampling
+            ? shownSeconds / numBuckets
+            : steadyAsTheWindowGrows(shownSeconds / numBuckets)
 
         const isEverySampleDrawable =
             !downsampling && timestamps.length - firstVisible <= 2 * numBuckets
@@ -598,28 +594,42 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
                 return
             }
 
-            const values = valuesByChannel[channel]
-            const peakMarkers = peakMarkersByChannel?.[channel]
+            const series: ChannelSeries = {
+                timestamps,
+                samples,
+                channelCount,
+                channel,
+                peakTimestamps: peakTimestampsByChannel?.[channel],
+            }
 
-            const keptIndices =
-                numBuckets > 0 && !isEverySampleDrawable
-                    ? decimatedIndices(
-                          { timestamps, values, peakMarkers },
-                          firstVisible,
-                          bucketSeconds
-                      )
-                    : undefined
+            let points: Point[]
 
-            const visible = <T,>(series: T[]) =>
-                keptIndices
-                    ? keptIndices.map((i) => series[i])
-                    : series.slice(firstVisible)
+            if (numBuckets > 0 && !isEverySampleDrawable) {
+                const merged = mergedPerBucket(
+                    series,
+                    firstVisible,
+                    bucketSeconds,
+                    mergedBucketsRef.current[channel]
+                )
+
+                mergedBucketsRef.current[channel] = merged
+                points = merged.buckets.flatMap((bucket) => bucket.points)
+            } else {
+                mergedBucketsRef.current[channel] = undefined
+                points = pointsBetween(series, firstVisible, timestamps.length)
+            }
 
             plot.batch(() => {
                 plot.setData([
-                    visible(timestamps),
-                    visible(values),
-                    ...(peakMarkers ? [visible(peakMarkers)] : []),
+                    points.map((point) => point.timestamp),
+                    points.map((point) => point.value),
+                    ...(series.peakTimestamps
+                        ? [
+                              points.map((point) =>
+                                  point.isPeak ? point.value : null
+                              ),
+                          ]
+                        : []),
                 ])
 
                 if (rightEdgeTimestamp !== undefined) {
@@ -643,8 +653,8 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
         })
     }, [
         timestamps,
-        valuesByChannel,
-        peakMarkersByChannel,
+        samples,
+        peakTimestampsByChannel,
         nowTimestamp,
         windowSeconds,
         plotWidth,
@@ -807,8 +817,29 @@ const pointsPerPixelByDownsampling: Record<Downsampling, number> = {
 
 interface ChannelSeries {
     timestamps: number[]
-    values: number[]
-    peakMarkers?: (number | null)[]
+    samples: number[]
+    channelCount: number
+    channel: number
+    peakTimestamps?: Set<number>
+}
+
+interface Point {
+    timestamp: number
+    value: number
+    isPeak: boolean
+}
+
+interface MergedBucket {
+    bucket: number
+    points: Point[]
+}
+
+interface MergedBuckets {
+    bucketSeconds: number
+    channelCount: number
+    peakTimestamps?: Set<number>
+    firstTimestamp: number
+    buckets: MergedBucket[]
 }
 
 interface ReadoutProps {
@@ -843,34 +874,152 @@ function valuesForChannel(
     return timestamps.map((_, i) => samples[i * channelCount + channel])
 }
 
-function decimatedIndices(
+function steadyAsTheWindowGrows(bucketSeconds: number) {
+    const stepsPerDoubling = 4
+    return (
+        2 **
+        (Math.floor(Math.log2(bucketSeconds) * stepsPerDoubling) /
+            stepsPerDoubling)
+    )
+}
+
+function mergedPerBucket(
     series: ChannelSeries,
     firstVisible: number,
+    bucketSeconds: number,
+    earlier: MergedBuckets | undefined
+): MergedBuckets {
+    const { timestamps } = series
+    const end = timestamps.length
+    const bucketOf = (i: number) => Math.floor(timestamps[i] / bucketSeconds)
+
+    const indexAfterBucket = (bucket: number) => {
+        let low = firstVisible
+        let high = end
+
+        while (low < high) {
+            const middle = (low + high) >> 1
+
+            if (bucketOf(middle) > bucket) {
+                high = middle
+            } else {
+                low = middle + 1
+            }
+        }
+
+        return low
+    }
+
+    if (firstVisible >= end) {
+        return {
+            ...keyOf(series, bucketSeconds),
+            firstTimestamp: NaN,
+            buckets: [],
+        }
+    }
+
+    const firstBucket = bucketOf(firstVisible)
+    const latestBucket = bucketOf(end - 1)
+    const firstTimestamp = timestamps[firstVisible]
+
+    const reused = isStillValid(earlier, series, bucketSeconds, {
+        firstTimestamp,
+        latestBucket,
+    })
+        ? earlier!.buckets.filter(
+              ({ bucket }) =>
+                  bucket < latestBucket &&
+                  (earlier!.firstTimestamp === firstTimestamp
+                      ? bucket >= firstBucket
+                      : bucket > firstBucket)
+          )
+        : []
+
+    const head =
+        reused[0]?.bucket === firstBucket
+            ? []
+            : bucketsBetween(
+                  series,
+                  firstVisible,
+                  indexAfterBucket(firstBucket),
+                  bucketSeconds
+              )
+
+    const lastKnownBucket = (reused.at(-1) ?? head.at(-1))!.bucket
+
+    const tail = bucketsBetween(
+        series,
+        indexAfterBucket(lastKnownBucket),
+        end,
+        bucketSeconds
+    )
+
+    return {
+        ...keyOf(series, bucketSeconds),
+        firstTimestamp,
+        buckets: [...head, ...reused, ...tail],
+    }
+}
+
+function keyOf(series: ChannelSeries, bucketSeconds: number) {
+    return {
+        bucketSeconds,
+        channelCount: series.channelCount,
+        peakTimestamps: series.peakTimestamps,
+    }
+}
+
+function isStillValid(
+    earlier: MergedBuckets | undefined,
+    series: ChannelSeries,
+    bucketSeconds: number,
+    now: { firstTimestamp: number; latestBucket: number }
+) {
+    const earlierLatest = earlier?.buckets.at(-1)
+
+    return (
+        earlier !== undefined &&
+        earlierLatest !== undefined &&
+        earlier.bucketSeconds === bucketSeconds &&
+        earlier.channelCount === series.channelCount &&
+        earlier.peakTimestamps === series.peakTimestamps &&
+        earlier.firstTimestamp <= now.firstTimestamp &&
+        earlierLatest.bucket <= now.latestBucket
+    )
+}
+
+function bucketsBetween(
+    series: ChannelSeries,
+    from: number,
+    to: number,
     bucketSeconds: number
 ) {
-    const { timestamps, values, peakMarkers } = series
-    const kept: number[] = []
+    const { timestamps, samples, channelCount, channel, peakTimestamps } =
+        series
+    const valueAt = (i: number) => samples[i * channelCount + channel]
+    const buckets: MergedBucket[] = []
 
     let bucket: number | undefined
     let minIdx = 0
     let maxIdx = 0
+    let minValue = 0
+    let maxValue = 0
     let peakIdxs: number[] = []
 
     const keepBucket = () => {
-        if (peakIdxs.length === 0) {
-            kept.push(Math.min(minIdx, maxIdx))
+        const idxs = [...new Set([minIdx, maxIdx, ...peakIdxs])].sort(
+            (a, b) => a - b
+        )
 
-            if (minIdx !== maxIdx) {
-                kept.push(Math.max(minIdx, maxIdx))
-            }
-        } else {
-            const idxs = new Set([minIdx, maxIdx, ...peakIdxs])
-            kept.push(...[...idxs].sort((a, b) => a - b))
-        }
+        buckets.push({
+            bucket: bucket!,
+            points: idxs.map((i) => pointAt(series, i)),
+        })
     }
 
-    for (let i = firstVisible; i < timestamps.length; i++) {
+    for (let i = from; i < to; i++) {
         const bucketOfSample = Math.floor(timestamps[i] / bucketSeconds)
+        const value = valueAt(i)
 
         if (bucketOfSample !== bucket) {
             if (bucket !== undefined) {
@@ -880,14 +1029,18 @@ function decimatedIndices(
             bucket = bucketOfSample
             minIdx = i
             maxIdx = i
+            minValue = value
+            maxValue = value
             peakIdxs = []
-        } else if (values[i] < values[minIdx]) {
+        } else if (value < minValue) {
             minIdx = i
-        } else if (values[i] > values[maxIdx]) {
+            minValue = value
+        } else if (value > maxValue) {
             maxIdx = i
+            maxValue = value
         }
 
-        if (peakMarkers?.[i] != null) {
+        if (peakTimestamps?.has(timestamps[i])) {
             peakIdxs.push(i)
         }
     }
@@ -896,7 +1049,25 @@ function decimatedIndices(
         keepBucket()
     }
 
-    return kept
+    return buckets
+}
+
+function pointsBetween(series: ChannelSeries, from: number, to: number) {
+    return Array.from({ length: Math.max(0, to - from) }, (_, offset) =>
+        pointAt(series, from + offset)
+    )
+}
+
+function pointAt(series: ChannelSeries, i: number): Point {
+    const { timestamps, samples, channelCount, channel, peakTimestamps } =
+        series
+    const timestamp = timestamps[i]
+
+    return {
+        timestamp,
+        value: samples[i * channelCount + channel],
+        isPeak: peakTimestamps?.has(timestamp) ?? false,
+    }
 }
 
 function firstIndexAtOrAfter(timestamps: number[], cutoff: number) {
