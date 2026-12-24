@@ -216,6 +216,29 @@ export default class StreamMonitorTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async growsAFullSessionByHalf() {
+        await this.renderWithFakePlot()
+        const timestamps = Array.from({ length: 1025 }, (_, i) => i / 1000)
+
+        await this.sendChunk({
+            samples: timestamps.slice(0, 1024),
+            timestamps: timestamps.slice(0, 1024),
+        })
+        await this.sendChunk({ samples: [0], timestamps: [timestamps[1024]] })
+
+        const props = this.rawLatestPlotPropsFor(this.streams[0].name)
+
+        assert.isEqualDeep(
+            {
+                samples: this.capacityOf(props?.samples),
+                timestamps: this.capacityOf(props?.timestamps),
+            },
+            { samples: 1536, timestamps: 1536 },
+            'Did not grow a full session by half!'
+        )
+    }
+
+    @test()
     protected static async keepsSamplesForPlotsAtSinglePrecision() {
         await this.renderWithFakePlot()
 
@@ -4580,6 +4603,12 @@ export default class StreamMonitorTest extends AbstractPackageTest {
         return passedStreamPlotProps
             .filter((props) => props.name === name)
             .at(-1)
+    }
+
+    private static capacityOf(values?: ArrayLike<number>) {
+        return values instanceof Float32Array || values instanceof Float64Array
+            ? values.buffer.byteLength / values.BYTES_PER_ELEMENT
+            : undefined
     }
 
     private static bufferOf(values?: ArrayLike<number>) {

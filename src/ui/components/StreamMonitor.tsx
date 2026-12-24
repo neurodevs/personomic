@@ -851,7 +851,11 @@ function makeRoomIn(session: Session, numSamples: number) {
         return
     }
 
-    const grown = Math.max(numSamples, 2 * capacity, minSessionCapacity)
+    const grown = Math.max(
+        numSamples,
+        Math.ceil(sessionGrowthFactor * capacity),
+        minSessionCapacity
+    )
     const { samples, timestamps, channelCount } = session
 
     session.samples = new Float32Array(grown * channelCount)
@@ -862,6 +866,7 @@ function makeRoomIn(session: Session, numSamples: number) {
 }
 
 const minSessionCapacity = 1024
+const sessionGrowthFactor = 1.5
 
 function latestSecondsOf(session: Session, seconds: number): ShownData {
     const { samples, timestamps, numSamples, channelCount } = session
