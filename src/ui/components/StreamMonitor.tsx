@@ -837,7 +837,7 @@ function appendToSession(
 
 function emptySessionOf(channelCount: number): Session {
     return {
-        samples: new Float64Array(0),
+        samples: new Float32Array(0),
         timestamps: new Float64Array(0),
         numSamples: 0,
         channelCount,
@@ -854,7 +854,7 @@ function makeRoomIn(session: Session, numSamples: number) {
     const grown = Math.max(numSamples, 2 * capacity, minSessionCapacity)
     const { samples, timestamps, channelCount } = session
 
-    session.samples = new Float64Array(grown * channelCount)
+    session.samples = new Float32Array(grown * channelCount)
     session.samples.set(samples.subarray(0, session.numSamples * channelCount))
 
     session.timestamps = new Float64Array(grown)
@@ -890,14 +890,14 @@ function latestSecondsOf(session: Session, seconds: number): ShownData {
 }
 
 interface Session {
-    samples: Float64Array
+    samples: Float32Array
     timestamps: Float64Array
     numSamples: number
     channelCount: number
 }
 
 interface ShownData {
-    samples: Float64Array
+    samples: Float32Array
     timestamps: Float64Array
 }
 

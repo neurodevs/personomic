@@ -216,6 +216,22 @@ export default class StreamMonitorTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async keepsSamplesForPlotsAtSinglePrecision() {
+        await this.renderWithFakePlot()
+
+        await this.sendChunk({ samples: [0.1, 0.2], timestamps: [0.1, 0.2] })
+
+        assert.isEqualDeep(
+            this.latestFirstPlotChunk,
+            {
+                samples: [Math.fround(0.1), Math.fround(0.2)],
+                timestamps: [0.1, 0.2],
+            },
+            'Did not keep samples for plots at single precision!'
+        )
+    }
+
+    @test()
     protected static async accumulatesChunksWithinWindow() {
         await this.renderWithFakePlot()
 
@@ -4523,7 +4539,7 @@ export default class StreamMonitorTest extends AbstractPackageTest {
 
     private static async sendChunkToEachStream() {
         const chunks = this.streams.map(() => ({
-            samples: [Math.random(), Math.random()],
+            samples: [Math.fround(Math.random()), Math.fround(Math.random())],
             timestamps: [Math.random(), Math.random()],
         }))
 
@@ -4567,7 +4583,7 @@ export default class StreamMonitorTest extends AbstractPackageTest {
     }
 
     private static bufferOf(values?: ArrayLike<number>) {
-        return values instanceof Float64Array ? values.buffer : values
+        return ArrayBuffer.isView(values) ? values.buffer : values
     }
 
     private static readonly deviceStatusPort = 4321

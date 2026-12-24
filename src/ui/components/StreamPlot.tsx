@@ -11,7 +11,7 @@ import WindowPicker, {
     windowPickerClassName,
 } from './WindowPicker'
 
-export type Values = number[] | Float64Array
+export type Values = number[] | Float32Array | Float64Array
 
 export interface StreamPlotProps {
     name: string
