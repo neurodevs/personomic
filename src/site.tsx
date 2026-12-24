@@ -4,8 +4,10 @@ import './site/landing.css'
 
 import LandingPage from './site/LandingPage'
 
+const isDeployedAlone = import.meta.env.MODE === 'site'
+
 createRoot(document.getElementById('root')!).render(
     <StrictMode>
-        <LandingPage demoUrl={import.meta.env.DEV ? '/demo.html' : undefined} />
+        <LandingPage demoUrl={isDeployedAlone ? undefined : '/demo.html'} />
     </StrictMode>
 )
