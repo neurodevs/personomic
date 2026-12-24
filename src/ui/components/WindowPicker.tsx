@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useCallback, useState } from 'react'
 
 export const windowPickerClassName = 'stream-plot__window'
 const offeredWindowSeconds = [10, 30, 60, 120, 300, Infinity]
@@ -15,6 +15,7 @@ const WindowPicker: React.FC<WindowPickerProps> = (
     const { seconds, onChange, title = 'Change time window' } = props
 
     const [isOpen, setIsOpen] = useState(false)
+    const toggleOpen = useCallback(() => setIsOpen((wasOpen) => !wasOpen), [])
     const [custom, setCustom] = useState('')
 
     const label = labelOf(seconds)
@@ -63,7 +64,7 @@ const WindowPicker: React.FC<WindowPickerProps> = (
                 aria-haspopup="menu"
                 aria-expanded={isOpen}
                 title={title}
-                onClick={() => setIsOpen((wasOpen) => !wasOpen)}
+                onClick={toggleOpen}
             >
                 {label}
             </button>

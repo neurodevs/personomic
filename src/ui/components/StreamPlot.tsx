@@ -2,7 +2,7 @@ import PpgPeakDetector, {
     PpgDetector,
 } from '@neurodevs/node-biosignal-processing/build/impl/PpgPeakDetector.js'
 import { createFft } from '@neurodevs/node-signal-processing'
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import uPlot from 'uplot'
 
 import BandPowers, { frequencyBands } from './BandPowers'
@@ -110,35 +110,41 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
     )
     const yAxisLabelsKey = yAxisLabels.join('\n')
 
-    const toggleHiddenUnlessClickedOnWindowPicker = (
-        event: React.MouseEvent
-    ) => {
-        const clicked = event.target as Element
+    const toggleHiddenUnlessClickedOnWindowPicker = useCallback(
+        (event: React.MouseEvent) => {
+            const clicked = event.target as Element
 
-        if (!clicked.closest(`.${windowPickerClassName}`)) {
-            setIsHidden((wasHidden) => !wasHidden)
-        }
-    }
+            if (!clicked.closest(`.${windowPickerClassName}`)) {
+                setIsHidden((wasHidden) => !wasHidden)
+            }
+        },
+        []
+    )
 
-    const markTimestampIfGraphClicked = (
-        event: React.MouseEvent,
-        channel: number
-    ) => {
-        if (hasScrubbedRef.current) {
-            hasScrubbedRef.current = false
-            event.stopPropagation()
-            return
-        }
+    const onMarkTimestampRef = useRef(onMarkTimestamp)
+    onMarkTimestampRef.current = onMarkTimestamp
 
-        const plot = plotsRef.current[channel]
+    const markTimestampIfGraphClicked = useCallback(
+        (event: React.MouseEvent<HTMLElement>) => {
+            if (hasScrubbedRef.current) {
+                hasScrubbedRef.current = false
+                event.stopPropagation()
+                return
+            }
 
-        if (onMarkTimestamp && isOnGraph(plot, event)) {
-            const graphLeft = plot.over.getBoundingClientRect().left
+            const channel = Number(event.currentTarget.dataset.channel)
+            const plot = plotsRef.current[channel]
+            const markTimestamp = onMarkTimestampRef.current
 
-            event.stopPropagation()
-            onMarkTimestamp(plot.posToVal(event.clientX - graphLeft, 'x'))
-        }
-    }
+            if (markTimestamp && isOnGraph(plot, event)) {
+                const graphLeft = plot.over.getBoundingClientRect().left
+
+                event.stopPropagation()
+                markTimestamp(plot.posToVal(event.clientX - graphLeft, 'x'))
+            }
+        },
+        []
+    )
 
     const onScrubToRef = useRef(onScrubTo)
     onScrubToRef.current = onScrubTo
@@ -835,12 +841,11 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
                             containerRefs.current[channel] = container
                         }}
                         className="stream-plot__channel"
+                        data-channel={channel}
                         onMouseDown={(event) =>
                             startScrubbingIfGraphPressed(event, channel)
                         }
-                        onClick={(event) =>
-                            markTimestampIfGraphClicked(event, channel)
-                        }
+                        onClick={markTimestampIfGraphClicked}
                     >
                         {(channelCount > 1 || bandPowersByChannel) && (
                             <div className="stream-plot__channel-header">

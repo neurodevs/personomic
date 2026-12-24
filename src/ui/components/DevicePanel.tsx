@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react'
+import React, { useCallback, useRef, useState } from 'react'
 
 import type { CytonExgType } from '@neurodevs/node-biosensors'
 
@@ -39,6 +39,10 @@ const DevicePanel: React.FC<DevicePanelProps> = ({
         streamToggles.length > 0
 
     const [areSettingsOpen, setAreSettingsOpen] = useState(false)
+    const toggleSettings = useCallback(
+        () => setAreSettingsOpen((wasOpen) => !wasOpen),
+        []
+    )
 
     const isLocked = onIdentifierChange === undefined
 
@@ -89,17 +93,25 @@ const DevicePanel: React.FC<DevicePanelProps> = ({
 
     const [arePlotsHidden, setArePlotsHidden] = useState(false)
 
-    const togglePlotsUnlessClickedOnContents = (event: React.MouseEvent) => {
-        const clicked = event.target as Element
+    const togglePlotsUnlessClickedOnContents = useCallback(
+        (event: React.MouseEvent) => {
+            const clicked = event.target as Element
 
-        if (
-            !clicked.closest(
-                `input, button, .${deviceStreamsClassName}, .${deviceSettingsClassName}`
-            )
-        ) {
-            setArePlotsHidden((wereHidden) => !wereHidden)
-        }
-    }
+            if (
+                !clicked.closest(
+                    `input, button, .${deviceStreamsClassName}, .${deviceSettingsClassName}`
+                )
+            ) {
+                setArePlotsHidden((wereHidden) => !wereHidden)
+            }
+        },
+        []
+    )
+
+    const removeDevice = useCallback(
+        () => onRemove?.(device.key),
+        [onRemove, device.key]
+    )
 
     return (
         <section
@@ -188,9 +200,7 @@ const DevicePanel: React.FC<DevicePanelProps> = ({
                         aria-label={`${device.label} settings`}
                         aria-expanded={areSettingsOpen}
                         title="Settings"
-                        onClick={() =>
-                            setAreSettingsOpen((wasOpen) => !wasOpen)
-                        }
+                        onClick={toggleSettings}
                     >
                         <SettingsIcon />
                     </button>
@@ -201,7 +211,7 @@ const DevicePanel: React.FC<DevicePanelProps> = ({
                         className="stream-monitor__device-remove"
                         aria-label={`Remove ${device.label}`}
                         title={`Remove ${device.label}`}
-                        onClick={() => onRemove(device.key)}
+                        onClick={removeDevice}
                     >
                         <RemoveIcon />
                     </button>

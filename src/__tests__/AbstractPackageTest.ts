@@ -38,6 +38,27 @@ export default class AbstractPackageTest extends AbstractModuleTest {
         FakeSpeaker.resetTestDouble()
     }
 
+    protected static countOnclickAssignmentsTo(elements: Element[]) {
+        const onclick = Object.getOwnPropertyDescriptor(
+            HTMLElement.prototype,
+            'onclick'
+        )!
+        let numAssignments = 0
+
+        for (const element of elements) {
+            Object.defineProperty(element, 'onclick', {
+                configurable: true,
+                get: () => onclick.get!.call(element),
+                set: (handler) => {
+                    numAssignments++
+                    onclick.set!.call(element, handler)
+                },
+            })
+        }
+
+        return () => numAssignments
+    }
+
     private static giveJsdomTheTextCodingBrowsersHave() {
         globalThis.TextDecoder ??= NodeTextDecoder as typeof TextDecoder
         globalThis.TextEncoder ??= NodeTextEncoder as typeof TextEncoder

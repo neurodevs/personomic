@@ -18,6 +18,23 @@ export default class DevicePanelTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async keepsClickHandlersAsItsPlotsRerender() {
+        const { rerender } = render(this.renderPanelWithChild('first'))
+        const numAssignments = this.countOnclickAssignmentsTo([
+            this.panel,
+            ...this.panel.querySelectorAll('button'),
+        ])
+
+        rerender(this.renderPanelWithChild('second'))
+
+        assert.isEqual(
+            numAssignments(),
+            0,
+            'Did not keep click handlers as its plots rerendered!'
+        )
+    }
+
+    @test()
     protected static async offersSettingsOfBiosensorWithStreamsToTurnOff() {
         this.renderPanel()
 
@@ -618,6 +635,21 @@ export default class DevicePanelTest extends AbstractPackageTest {
     private static get exgTypeOptions() {
         return Array.from(this.exgTypeSelect.options).map(({ value }) => value)
     }
+
+    private static renderPanelWithChild(child: string) {
+        return (
+            <DevicePanel
+                device={this.device('OpenBCI Cyton')}
+                status="connected"
+                onDisabledStreamsChange={() => {}}
+                onRemove={this.onRemove}
+            >
+                {child}
+            </DevicePanel>
+        )
+    }
+
+    private static readonly onRemove = () => {}
 
     private static renderPanel(
         props: Partial<DevicePanelProps> = {},

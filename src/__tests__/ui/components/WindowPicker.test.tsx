@@ -6,6 +6,23 @@ import AbstractPackageTest from '../../AbstractPackageTest'
 
 export default class WindowPickerTest extends AbstractPackageTest {
     @test()
+    protected static async keepsClickHandlerOfButtonAcrossRenders() {
+        const onChange = () => {}
+        const { rerender } = render(<WindowPicker onChange={onChange} />)
+        const numAssignments = this.countOnclickAssignmentsTo([
+            this.windowButton,
+        ])
+
+        rerender(<WindowPicker onChange={onChange} />)
+
+        assert.isEqual(
+            numAssignments(),
+            0,
+            'Did not keep click handler of button across renders!'
+        )
+    }
+
+    @test()
     protected static async labelsUnknownWindowAsMixed() {
         render(<WindowPicker onChange={() => {}} />)
 

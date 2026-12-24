@@ -2552,6 +2552,30 @@ export default class StreamPlotTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async keepsClickHandlersAsNewSamplesArrive() {
+        const { rerender } = await this.render(this.longTwoChannelSession(10))
+
+        const numAssignments = this.countOnclickAssignmentsTo([
+            ...document.querySelectorAll(
+                '.stream-plot, .stream-plot__channel, .stream-plot__window-button'
+            ),
+        ])
+
+        rerender(
+            <StreamPlot
+                name={this.plotName}
+                {...this.longTwoChannelSession(20)}
+            />
+        )
+
+        assert.isEqual(
+            numAssignments(),
+            0,
+            'Did not keep click handlers as new samples arrived!'
+        )
+    }
+
+    @test()
     protected static async readsOnlyBandPowerWindowWhenUpdatingBandPowers() {
         const bandPowers = { sampleRate: 1, windowSeconds: 4 }
 
