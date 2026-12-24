@@ -2068,6 +2068,31 @@ export default class StreamPlotTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async skipsPeakDetectionWhenOnlyCopiesOfNamesArrive() {
+        const detectPeaks = { sampleRate: 64, channels: ['INFRARED'] }
+
+        await this.renderThenUpdate(
+            {
+                ...this.twoChannels,
+                channelNames: ['INFRARED', 'RED'],
+                detectPeaks,
+            },
+            {
+                samples: [1, 10, 2, 20, 3, 30, 4, 40],
+                timestamps: [0, 1, 2, 2.2],
+                channelNames: ['INFRARED', 'RED'],
+                detectPeaks: { ...detectPeaks, channels: ['INFRARED'] },
+            }
+        )
+
+        assert.isEqual(
+            FakePpgDetector.callsToRun.length,
+            1,
+            'Did not skip peak detection when only copies of names arrived!'
+        )
+    }
+
+    @test()
     protected static async detectsPeaksAgainOnceIntervalPasses() {
         await this.renderThenUpdate(
             { ...this.twoChannels, detectPeaks: { sampleRate: 64 } },
@@ -2164,14 +2189,26 @@ export default class StreamPlotTest extends AbstractPackageTest {
     }
 
     @test()
-    protected static async detectsBeatsInOnlyTheLatestTwelveSecondsAfterThat() {
-        const { rerender } = await this.render(this.ppgUntil(10))
-        rerender(<StreamPlot name={this.plotName} {...this.ppgUntil(30)} />)
+    protected static async detectsBeatsInOnlyTheLatestSecondsAfterThat() {
+        const { rerender } = await this.render(this.ppgUntil(20))
+        rerender(<StreamPlot name={this.plotName} {...this.ppgUntil(20.5)} />)
 
         assert.isEqual(
             FakePpgDetector.callsToRun.at(-1)!.timestamps[0],
-            18,
-            'Did not detect beats in only the latest twelve seconds after that!'
+            8,
+            'Did not detect beats in only the latest seconds after that!'
+        )
+    }
+
+    @test()
+    protected static async detectsEveryUnsettledBeatAfterAStall() {
+        const { rerender } = await this.render(this.ppgUntil(10))
+        rerender(<StreamPlot name={this.plotName} {...this.ppgUntil(40)} />)
+
+        assert.isEqual(
+            FakePpgDetector.callsToRun.at(-1)!.timestamps[0],
+            0,
+            'Did not detect every unsettled beat after a stall!'
         )
     }
 
@@ -2274,16 +2311,84 @@ export default class StreamPlotTest extends AbstractPackageTest {
     }
 
     @test()
-    protected static async keepsMinAndMaxPerScreenPixelByDefault() {
+    protected static async showsBandFromMinToMaxAroundAverageOfEachPixel() {
         await this.render({ ...this.oneChannelMaxBeforeMin, width: 1 })
 
         assert.isEqualDeep(
             FakeUPlot.latest.data,
-            [
-                [1, 3],
-                [9, 1],
-            ],
-            'Did not keep min and max per screen pixel by default!'
+            [[2], [4.4], [9], [1]],
+            'Did not show band from min to max around average of each pixel!'
+        )
+    }
+
+    @test()
+    protected static async fillsBetweenMinAndMaxOfEachPixel() {
+        await this.render({ ...this.oneChannelMaxBeforeMin, width: 1 })
+
+        assert.isEqualDeep(
+            FakeUPlot.latest.options.bands?.map((band) => band.series),
+            [[2, 3]],
+            'Did not fill between min and max of each pixel!'
+        )
+    }
+
+    @test()
+    protected static async drawsAverageWithoutGlowWhenShowingBand() {
+        await this.render({ ...this.oneChannelMaxBeforeMin, width: 1 })
+
+        assert.isUndefined(
+            FakeUPlot.latest.options.series[1].fill,
+            'Did not draw average without glow when showing band!'
+        )
+    }
+
+    @test()
+    protected static async leavesPeakMarkersOutWhenShowingBand() {
+        FakePpgDetector.peakTimestamps = [1]
+
+        await this.render({
+            ...this.oneChannelMaxBeforeMin,
+            width: 1,
+            detectPeaks: { sampleRate: 64 },
+        })
+
+        assert.isEqualDeep(
+            {
+                data: FakeUPlot.latest.data,
+                bands: FakeUPlot.latest.options.bands?.map((b) => b.series),
+            },
+            { data: [[2], [4.4], [null], [9], [1]], bands: [[3, 4]] },
+            'Did not leave peak markers out when showing band!'
+        )
+    }
+
+    @test()
+    protected static async averagesLineOverNeighbouringPixels() {
+        const timestamps = Array.from({ length: 40 }, (_, i) => i)
+
+        await this.render({
+            samples: timestamps.map((i) => (i < 20 ? 0 : 40)),
+            timestamps,
+            windowSeconds: Infinity,
+            width: 4,
+        })
+
+        const line = FakeUPlot.latest.data[1] as number[]
+
+        assert.isEqualDeep(
+            line.map((value) => Math.round(value)),
+            line.map(() => 20),
+            'Did not average line over neighbouring pixels!'
+        )
+    }
+
+    @test()
+    protected static async showsNoBandWhenAtMostTwoSamplesPerPixel() {
+        await this.render({ ...this.oneChannelMaxBeforeMin, width: 3 })
+
+        assert.isUndefined(
+            FakeUPlot.latest.options.bands,
+            'Did not show no band when at most two samples per pixel!'
         )
     }
 

@@ -202,6 +202,8 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
 
     const peakSampleRate = detectPeaks?.sampleRate
     const peakChannels = detectPeaks?.channels
+    const peakChannelsKey = peakChannels?.join('\n')
+    const channelNamesKey = channelNames?.join('\n')
 
     const peakDetector = useMemo(
         () =>
@@ -289,7 +291,7 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
             earlier && span.latest >= earlier.latest
                 ? firstIndexAtOrAfter(
                       timestamps,
-                      span.latest - peakDetectionContextSeconds
+                      earlier.settledUntil - secondsDetectedBeforeUnsettledBeats
                   )
                 : 0
 
@@ -319,8 +321,8 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
         peakDetector,
         peakDetectionTick,
         channelCount,
-        peakChannels,
-        channelNames,
+        peakChannelsKey,
+        channelNamesKey,
         knownPeakTimestamps,
     ])
 
@@ -341,8 +343,8 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
             knownPeakTimestamps,
             timestamps,
             channelCount,
-            peakChannels,
-            channelNames,
+            peakChannelsKey,
+            channelNamesKey,
         ]
     )
 
@@ -498,6 +500,29 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
         return () => observer.disconnect()
     }, [width])
 
+    const rightEdgeTimestamp = nowTimestamp ?? timestamps[timestamps.length - 1]
+
+    const leftEdgeTimestamp = Number.isFinite(windowSeconds)
+        ? rightEdgeTimestamp - windowSeconds
+        : (timestamps[0] ?? rightEdgeTimestamp)
+
+    const shownSeconds = rightEdgeTimestamp - leftEdgeTimestamp
+
+    const firstVisible = firstIndexAtOrAfter(timestamps, leftEdgeTimestamp)
+
+    const numBuckets = downsampling
+        ? (plotWidth * pointsPerPixelByDownsampling[downsampling]) / 2
+        : plotWidth * uPlot.pxRatio
+    const bucketSeconds = downsampling
+        ? shownSeconds / numBuckets
+        : steadyAsTheWindowGrows(shownSeconds / numBuckets)
+
+    const isEverySampleDrawable =
+        !downsampling && timestamps.length - firstVisible <= 2 * numBuckets
+
+    const isMerged = numBuckets > 0 && !isEverySampleDrawable
+    const isShownAsBand = isMerged && !downsampling
+
     useEffect(() => {
         const plots = Array.from(
             { length: plottedChannelCount },
@@ -511,6 +536,7 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
                             channel === labelledBandPowerChannel,
                         color,
                         hasPeakMarkers,
+                        isShownAsBand,
                         yLimits: { min: yMinLimit, max: yMaxLimit },
                         yAxisLabel: yAxisLabels[channel],
                         occurrencesOf: () => occurrencesRef.current[channel],
@@ -520,7 +546,7 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
                         bandPowerWindowOf: () =>
                             bandPowerWindowForRef.current(channel),
                     }),
-                    hasPeakMarkers ? [[], [], []] : [[], []],
+                    emptyDataFor(hasPeakMarkers, isShownAsBand),
                     containerRefs.current[channel]!
                 )
         )
@@ -534,6 +560,7 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
         labelledBandPowerChannel,
         color,
         hasPeakMarkers,
+        isShownAsBand,
         yMinLimit,
         yMaxLimit,
         yAxisLabelsKey,
@@ -598,27 +625,6 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
     ])
 
     useEffect(() => {
-        const rightEdgeTimestamp =
-            nowTimestamp ?? timestamps[timestamps.length - 1]
-
-        const leftEdgeTimestamp = Number.isFinite(windowSeconds)
-            ? rightEdgeTimestamp - windowSeconds
-            : (timestamps[0] ?? rightEdgeTimestamp)
-
-        const shownSeconds = rightEdgeTimestamp - leftEdgeTimestamp
-
-        const firstVisible = firstIndexAtOrAfter(timestamps, leftEdgeTimestamp)
-
-        const numBuckets = downsampling
-            ? (plotWidth * pointsPerPixelByDownsampling[downsampling]) / 2
-            : plotWidth * uPlot.pxRatio
-        const bucketSeconds = downsampling
-            ? shownSeconds / numBuckets
-            : steadyAsTheWindowGrows(shownSeconds / numBuckets)
-
-        const isEverySampleDrawable =
-            !downsampling && timestamps.length - firstVisible <= 2 * numBuckets
-
         const drawChannel = (channel: number) => {
             const plot = plotsRef.current[channel]
 
@@ -634,35 +640,46 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
                 peakTimestamps: peakTimestampsByChannel?.[channel],
             }
 
-            let points: Point[]
+            const merged = isMerged
+                ? mergedPerBucket(
+                      series,
+                      firstVisible,
+                      bucketSeconds,
+                      mergedBucketsRef.current[channel]
+                  )
+                : undefined
 
-            if (numBuckets > 0 && !isEverySampleDrawable) {
-                const merged = mergedPerBucket(
-                    series,
-                    firstVisible,
-                    bucketSeconds,
-                    mergedBucketsRef.current[channel]
-                )
+            mergedBucketsRef.current[channel] = merged
 
-                mergedBucketsRef.current[channel] = merged
-                points = merged.buckets.flatMap((bucket) => bucket.points)
-            } else {
-                mergedBucketsRef.current[channel] = undefined
-                points = pointsBetween(series, firstVisible, timestamps.length)
-            }
+            const points =
+                merged?.buckets.flatMap((bucket) => bucket.points) ??
+                pointsBetween(series, firstVisible, timestamps.length)
+
+            const peakMarkersOf = (all: Point[]) =>
+                all.map((point) => (point.isPeak ? point.value : null))
+
+            const summaries = merged?.buckets.map((bucket) => bucket.summary)
 
             plot.batch(() => {
-                plot.setData([
-                    points.map((point) => point.timestamp),
-                    points.map((point) => point.value),
-                    ...(series.peakTimestamps
+                plot.setData(
+                    isShownAsBand && summaries
                         ? [
-                              points.map((point) =>
-                                  point.isPeak ? point.value : null
-                              ),
+                              summaries.map((summary) => summary.timestamp),
+                              averagedOverNeighbouringPixels(summaries),
+                              ...(series.peakTimestamps
+                                  ? [summaries.map(() => null)]
+                                  : []),
+                              summaries.map((summary) => summary.max),
+                              summaries.map((summary) => summary.min),
                           ]
-                        : []),
-                ])
+                        : [
+                              points.map((point) => point.timestamp),
+                              points.map((point) => point.value),
+                              ...(series.peakTimestamps
+                                  ? [peakMarkersOf(points)]
+                                  : []),
+                          ]
+                )
 
                 if (rightEdgeTimestamp !== undefined) {
                     plot.setScale('x', {
@@ -893,6 +910,15 @@ interface Point {
 interface MergedBucket {
     bucket: number
     points: Point[]
+    summary: BucketSummary
+}
+
+interface BucketSummary {
+    timestamp: number
+    sum: number
+    count: number
+    min: number
+    max: number
 }
 
 type LastDraw =
@@ -955,6 +981,31 @@ function secondsUntilAPixelOfMovement(
         secondsSinceLastDraw >= 0
         ? secondsPerPixel - secondsSinceLastDraw
         : 0
+}
+
+function averagedOverNeighbouringPixels(summaries: BucketSummary[]) {
+    const reach = 4
+    let sum = 0
+    let count = 0
+
+    const include = (i: number, sign: number) => {
+        const summary = summaries[i]
+
+        if (summary) {
+            sum += sign * summary.sum
+            count += sign * summary.count
+        }
+    }
+
+    for (let i = 0; i < reach; i++) {
+        include(i, 1)
+    }
+
+    return summaries.map((_, i) => {
+        include(i + reach, 1)
+        include(i - reach - 1, -1)
+        return sum / count
+    })
 }
 
 function steadyAsTheWindowGrows(bucketSeconds: number) {
@@ -1088,6 +1139,9 @@ function bucketsBetween(
     let minValue = 0
     let maxValue = 0
     let peakIdxs: number[] = []
+    let sum = 0
+    let timestampSum = 0
+    let count = 0
 
     const keepBucket = () => {
         const idxs = [...new Set([minIdx, maxIdx, ...peakIdxs])].sort(
@@ -1097,6 +1151,13 @@ function bucketsBetween(
         buckets.push({
             bucket: bucket!,
             points: idxs.map((i) => pointAt(series, i)),
+            summary: {
+                timestamp: timestampSum / count,
+                sum,
+                count,
+                min: minValue,
+                max: maxValue,
+            },
         })
     }
 
@@ -1115,6 +1176,9 @@ function bucketsBetween(
             minValue = value
             maxValue = value
             peakIdxs = []
+            sum = 0
+            timestampSum = 0
+            count = 0
         } else if (value < minValue) {
             minIdx = i
             minValue = value
@@ -1122,6 +1186,10 @@ function bucketsBetween(
             maxIdx = i
             maxValue = value
         }
+
+        sum += value
+        timestampSum += timestamps[i]
+        count++
 
         if (peakTimestamps?.has(timestamps[i])) {
             peakIdxs.push(i)
@@ -1165,6 +1233,7 @@ interface PlotAppearance {
     labelsBandPowerWindow: boolean
     color: string
     hasPeakMarkers: boolean
+    isShownAsBand: boolean
     yLimits: YLimits
     yAxisLabel: string
     occurrencesOf: () => ValueOccurrences | undefined
@@ -1179,6 +1248,18 @@ interface BandPowerWindow {
     label?: string
 }
 
+function emptyDataFor(
+    hasPeakMarkers: boolean,
+    isShownAsBand: boolean
+): uPlot.AlignedData {
+    const numSeries = 2 + Number(hasPeakMarkers) + 2 * Number(isShownAsBand)
+    const [times, ...values] = Array.from(
+        { length: numSeries },
+        (): number[] => []
+    )
+    return [times, ...values]
+}
+
 function channelPlotOptionsFor(appearance: PlotAppearance): uPlot.Options {
     const {
         width,
@@ -1187,6 +1268,7 @@ function channelPlotOptionsFor(appearance: PlotAppearance): uPlot.Options {
         labelsBandPowerWindow,
         color,
         hasPeakMarkers,
+        isShownAsBand,
         yLimits,
         yAxisLabel,
         occurrencesOf,
@@ -1232,15 +1314,32 @@ function channelPlotOptionsFor(appearance: PlotAppearance): uPlot.Options {
         },
         series: [
             {},
-            {
-                stroke: color,
-                width: 1.5,
-                fill: (plot) => fadingGlowFor(plot, color),
-                fillTo: (plot) => plot.scales.y.min ?? 0,
-            },
+            isShownAsBand
+                ? { stroke: color, width: 1.5 }
+                : {
+                      stroke: color,
+                      width: 1.5,
+                      fill: (plot) => fadingGlowFor(plot, color),
+                      fillTo: (plot) => plot.scales.y.min ?? 0,
+                  },
             ...(hasPeakMarkers ? [peakMarkerSeriesFor(color)] : []),
+            ...(isShownAsBand ? [bandEdgeFor(color), bandEdgeFor(color)] : []),
         ],
+        ...(isShownAsBand && {
+            bands: [
+                { series: bandSeriesAfter(hasPeakMarkers), fill: `${color}33` },
+            ],
+        }),
     }
+}
+
+function bandEdgeFor(color: string): uPlot.Series {
+    return { stroke: `${color}55`, width: 1, points: { show: false } }
+}
+
+function bandSeriesAfter(hasPeakMarkers: boolean): uPlot.Band.Bounds {
+    const maxSeries = hasPeakMarkers ? 3 : 2
+    return [maxSeries, maxSeries + 1]
 }
 
 const leftSide = 3
@@ -1820,7 +1919,7 @@ function secondsUntil(windowSeconds: number, received: ReceivedSpan) {
 
 const beatSettlingSeconds = 1
 const peakSettlingSeconds = 4
-const peakDetectionContextSeconds = 12
+const secondsDetectedBeforeUnsettledBeats = 8
 const minSecondsBetweenBeats = 0.25
 const plausibleSecondsBetweenBeats = { min: 0.3, max: 2 }
 const maxDeviationFromRecentBeats = 0.2
