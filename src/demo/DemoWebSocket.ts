@@ -15,7 +15,7 @@ export default class DemoWebSocket {
     public static reconnectAfterMs = 2000
     public static resumeDataAfterMs = 1000
     public static clock = () => performance.now()
-    public static maxValuesHeld = 20_000_000
+    public static maxValuesHeld = 50_000_000
 
     private static session?: RunningSession
     private static skippedMs = 0

@@ -110,7 +110,7 @@ const StreamMonitor: React.FC<StreamMonitorProps> = (
         onExgTypeChange,
     } = props
 
-    const [dataByPort, setDataByPort] = useState<Record<number, StreamData>>({})
+    const [dataByPort, setDataByPort] = useState<Record<number, ShownData>>({})
     const [arrivalsByPort, setArrivalsByPort] = useState<
         Record<number, LatestArrival>
     >({})
@@ -185,7 +185,7 @@ const StreamMonitor: React.FC<StreamMonitorProps> = (
     const windowSecondsByPortRef = useRef(windowSecondsByPort)
     windowSecondsByPortRef.current = windowSecondsByPort
 
-    const sessionByPortRef = useRef<Record<number, StreamData>>({})
+    const sessionByPortRef = useRef<Record<number, Session>>({})
 
     const playbackSpeedRef = useRef(playbackSpeed)
     playbackSpeedRef.current = playbackSpeed
@@ -810,37 +810,95 @@ function retryDelayMsAfter(numFailedRetries: number) {
 }
 
 function appendToSession(
-    session: StreamData | undefined,
+    session: Session | undefined,
     data: StreamData
-): StreamData {
-    const isSameShape =
-        data.timestamps.length === 0 ||
-        channelCountOf(session ?? data) === channelCountOf(data)
+): Session {
+    const numNew = data.timestamps.length
 
+    if (numNew === 0) {
+        return session ?? emptySessionOf(0)
+    }
+
+    const channelCount = data.samples.length / numNew
     const continued =
-        session && isSameShape ? session : { samples: [], timestamps: [] }
+        session?.channelCount === channelCount
+            ? session
+            : emptySessionOf(channelCount)
 
-    data.samples.forEach((sample) => continued.samples.push(sample))
-    data.timestamps.forEach((timestamp) => continued.timestamps.push(timestamp))
+    const { numSamples } = continued
+    makeRoomIn(continued, numSamples + numNew)
+
+    continued.samples.set(data.samples, numSamples * channelCount)
+    continued.timestamps.set(data.timestamps, numSamples)
+    continued.numSamples = numSamples + numNew
 
     return continued
 }
 
-function latestSecondsOf(session: StreamData, seconds: number): StreamData {
-    const { samples, timestamps } = session
-    const channelCount = channelCountOf(session)
-    const cutoff = timestamps[timestamps.length - 1] - seconds
+function emptySessionOf(channelCount: number): Session {
+    return {
+        samples: new Float64Array(0),
+        timestamps: new Float64Array(0),
+        numSamples: 0,
+        channelCount,
+    }
+}
 
-    let firstKept = timestamps.length
+function makeRoomIn(session: Session, numSamples: number) {
+    const capacity = session.timestamps.length
 
-    while (firstKept > 0 && timestamps[firstKept - 1] >= cutoff) {
-        firstKept--
+    if (numSamples <= capacity) {
+        return
+    }
+
+    const grown = Math.max(numSamples, 2 * capacity, minSessionCapacity)
+    const { samples, timestamps, channelCount } = session
+
+    session.samples = new Float64Array(grown * channelCount)
+    session.samples.set(samples.subarray(0, session.numSamples * channelCount))
+
+    session.timestamps = new Float64Array(grown)
+    session.timestamps.set(timestamps.subarray(0, session.numSamples))
+}
+
+const minSessionCapacity = 1024
+
+function latestSecondsOf(session: Session, seconds: number): ShownData {
+    const { samples, timestamps, numSamples, channelCount } = session
+    const cutoff = timestamps[numSamples - 1] - seconds
+
+    let firstKept = 0
+    let end = numSamples
+
+    while (firstKept < end) {
+        const middle = (firstKept + end) >> 1
+
+        if (timestamps[middle] >= cutoff) {
+            end = middle
+        } else {
+            firstKept = middle + 1
+        }
     }
 
     return {
-        samples: samples.slice(firstKept * channelCount),
-        timestamps: timestamps.slice(firstKept),
+        samples: samples.subarray(
+            firstKept * channelCount,
+            numSamples * channelCount
+        ),
+        timestamps: timestamps.subarray(firstKept, numSamples),
     }
+}
+
+interface Session {
+    samples: Float64Array
+    timestamps: Float64Array
+    numSamples: number
+    channelCount: number
+}
+
+interface ShownData {
+    samples: Float64Array
+    timestamps: Float64Array
 }
 
 interface LatestArrival {

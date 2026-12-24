@@ -7,6 +7,7 @@ export interface RecordXdfControlsProps extends RecordPathFieldsProps {
     onIsOnChange: (isOn: boolean) => void
     xdfRecordPath?: string
     onRevealRecording?: () => void
+    isDemo?: boolean
 }
 
 const RecordXdfControls: React.FC<RecordXdfControlsProps> = (
@@ -17,6 +18,7 @@ const RecordXdfControls: React.FC<RecordXdfControlsProps> = (
         onIsOnChange,
         xdfRecordPath,
         onRevealRecording,
+        isDemo = false,
         ...pathFieldsProps
     } = props
 
@@ -31,6 +33,11 @@ const RecordXdfControls: React.FC<RecordXdfControlsProps> = (
                 />
                 Record XDF
             </label>
+            {isDemo && (
+                <span className="connect-devices__record-note">
+                    (not saved in demo)
+                </span>
+            )}
             {isOn && !xdfRecordPath && (
                 <RecordPathFields {...pathFieldsProps} />
             )}

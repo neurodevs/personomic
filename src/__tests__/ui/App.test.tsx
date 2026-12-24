@@ -27,6 +27,16 @@ export default class AppTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async notesInTheDemoThatRecordingsAreNotSaved() {
+        render(<App isDemo />)
+
+        assert.isTruthy(
+            screen.queryByText('(not saved in demo)'),
+            'Did not note in the demo that recordings are not saved!'
+        )
+    }
+
+    @test()
     protected static async showsGivenControlsAtTheEndOfTheHeader() {
         render(<App headerControls={<button type="button">Extra</button>} />)
 

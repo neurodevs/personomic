@@ -192,6 +192,30 @@ export default class StreamMonitorTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async passesPlotsViewsOfTheSessionRatherThanCopies() {
+        await this.renderWithFakePlot()
+
+        await this.sendChunk({ samples: [1, 2], timestamps: [0, 1] })
+        const first = this.rawLatestPlotPropsFor(this.streams[0].name)
+
+        await this.sendChunk({ samples: [3, 4], timestamps: [2, 3] })
+        const second = this.rawLatestPlotPropsFor(this.streams[0].name)
+
+        assert.isEqualDeep(
+            {
+                samples:
+                    this.bufferOf(second?.samples) ===
+                    this.bufferOf(first?.samples),
+                timestamps:
+                    this.bufferOf(second?.timestamps) ===
+                    this.bufferOf(first?.timestamps),
+            },
+            { samples: true, timestamps: true },
+            'Did not pass plots views of the session rather than copies!'
+        )
+    }
+
+    @test()
     protected static async accumulatesChunksWithinWindow() {
         await this.renderWithFakePlot()
 
@@ -4525,9 +4549,25 @@ export default class StreamMonitorTest extends AbstractPackageTest {
     }
 
     private static latestPlotPropsFor(name: string) {
+        const props = this.rawLatestPlotPropsFor(name)
+
+        return (
+            props && {
+                ...props,
+                samples: props.samples && Array.from(props.samples),
+                timestamps: props.timestamps && Array.from(props.timestamps),
+            }
+        )
+    }
+
+    private static rawLatestPlotPropsFor(name: string) {
         return passedStreamPlotProps
             .filter((props) => props.name === name)
             .at(-1)
+    }
+
+    private static bufferOf(values?: ArrayLike<number>) {
+        return values instanceof Float64Array ? values.buffer : values
     }
 
     private static readonly deviceStatusPort = 4321

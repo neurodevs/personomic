@@ -100,6 +100,7 @@ const sessionButtonLabels: Record<SessionState, string> = {
 
 export interface SessionViewProps {
     downsampling?: Downsampling
+    isDemo?: boolean
     protocolFiles?: ProtocolFile[]
     onProtocolFilesChange?: (
         change: (files: ProtocolFile[]) => ProtocolFile[]
@@ -107,7 +108,12 @@ export interface SessionViewProps {
 }
 
 const SessionView: React.FC<SessionViewProps> = (props: SessionViewProps) => {
-    const { downsampling, protocolFiles = [], onProtocolFilesChange } = props
+    const {
+        downsampling,
+        isDemo = false,
+        protocolFiles = [],
+        onProtocolFilesChange,
+    } = props
 
     const [devices, setDevices] = useState<SelectedDevice[]>([])
     const [isRecordEnabled, setIsRecordEnabled] = useState(false)
@@ -541,6 +547,7 @@ const SessionView: React.FC<SessionViewProps> = (props: SessionViewProps) => {
         onIsOnChange: setIsRecordEnabled,
         xdfRecordPath,
         onRevealRecording: revealRecording,
+        isDemo,
         directory: recordDirectory,
         directoryPlaceholder: isEditingProtocol
             ? recordDirectoryFor({ name: protocolName, devices: [] })

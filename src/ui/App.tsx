@@ -101,6 +101,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
             >
                 <SessionView
                     downsampling={downsampling}
+                    isDemo={isDemo}
                     protocolFiles={protocolFiles}
                     onProtocolFilesChange={changeProtocolFiles}
                 />

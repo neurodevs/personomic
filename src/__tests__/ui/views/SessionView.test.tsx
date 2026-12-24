@@ -1,6 +1,13 @@
 import { test, assert } from '@neurodevs/node-tdd'
 import { DEVICE_NAMES } from '@neurodevs/node-biosensors/build/types.js'
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import {
+    act,
+    cleanup,
+    fireEvent,
+    render,
+    screen,
+    within,
+} from '@testing-library/react'
 import React, { useState } from 'react'
 
 import FakeFrameScheduler from '../../../testDoubles/FrameScheduler/FakeFrameScheduler'
@@ -81,6 +88,17 @@ export default class SessionViewTest extends AbstractPackageTest {
         })
 
         this.element = this.renderSessionView()
+    }
+
+    @test()
+    protected static async notesThatTheDemoSavesNoRecording() {
+        cleanup()
+        render(<SessionView isDemo />)
+
+        assert.isTruthy(
+            screen.queryByText('(not saved in demo)'),
+            'Did not note that the demo saves no recording!'
+        )
     }
 
     @test()

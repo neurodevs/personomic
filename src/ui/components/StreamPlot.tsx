@@ -11,10 +11,12 @@ import WindowPicker, {
     windowPickerClassName,
 } from './WindowPicker'
 
+export type Values = number[] | Float64Array
+
 export interface StreamPlotProps {
     name: string
-    samples?: number[]
-    timestamps?: number[]
+    samples?: Values
+    timestamps?: Values
     width?: number
     height?: number
     windowSeconds?: number
@@ -308,7 +310,7 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
                 peakTimestampsFor(
                     peakDetector,
                     valuesOf(channel, from),
-                    timestamps.slice(from)
+                    Array.from(timestamps.slice(from))
                 ),
                 span
             )
@@ -444,7 +446,7 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
 
                       return relativeBandPowersFor(
                           valuesOf(channel, from),
-                          timestamps.slice(from),
+                          Array.from(timestamps.slice(from)),
                           {
                               sampleRate: bandPowerSampleRate,
                               windowSeconds: bandPowerWindowSeconds,
@@ -796,7 +798,7 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
                         kind="latest"
                         label="Latest"
                         value={latestValuesWithUnits(
-                            samples.slice(-channelCount),
+                            Array.from(samples.slice(-channelCount)),
                             units
                         )}
                     />
@@ -907,8 +909,8 @@ const pointsPerPixelByDownsampling: Record<Downsampling, number> = {
 }
 
 interface ChannelSeries {
-    timestamps: number[]
-    samples: number[]
+    timestamps: Values
+    samples: Values
     channelCount: number
     channel: number
     peakTimestamps?: Set<number>
@@ -1234,7 +1236,7 @@ function pointAt(series: ChannelSeries, i: number): Point {
     }
 }
 
-function firstIndexAtOrAfter(timestamps: number[], cutoff: number) {
+function firstIndexAtOrAfter(timestamps: Values, cutoff: number) {
     const index = timestamps.findIndex((timestamp) => timestamp >= cutoff)
     return index === -1 ? timestamps.length : index
 }
@@ -2095,7 +2097,7 @@ function medianOfSorted(values: number[]) {
         : (values[middle - 1] + values[middle]) / 2
 }
 
-function peakTimestampsWithin(peakTimestamps: number[], timestamps: number[]) {
+function peakTimestampsWithin(peakTimestamps: number[], timestamps: Values) {
     const first = timestamps[0]
     const latest = timestamps[timestamps.length - 1]
 
@@ -2211,11 +2213,11 @@ function durationLabelFor(seconds: number) {
         : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
-function lastIndexAtOrBefore(timestamps: number[], timestamp: number) {
+function lastIndexAtOrBefore(timestamps: Values, timestamp: number) {
     return Math.max(0, firstIndexAfter(timestamps, timestamp) - 1)
 }
 
-function firstIndexAfter(timestamps: number[], timestamp: number) {
+function firstIndexAfter(timestamps: Values, timestamp: number) {
     let index = timestamps.length
 
     while (index > 0 && timestamps[index - 1] > timestamp) {
