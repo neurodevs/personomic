@@ -5,13 +5,17 @@ import './ui/styles.css'
 
 import AutoStart, { recordingAMuseSAthena } from './demo/AutoStart'
 import DemoWebSocket from './demo/DemoWebSocket'
+import reloadWhenLeftIdle from './demo/reloadWhenLeftIdle'
 import clearPerformanceMeasuresEvery from './functions/clearPerformanceMeasuresEvery'
 import TourPlayer, { TourBackend } from './demo/TourPlayer'
 import tours from './demo/tours'
 import App from './ui/App'
 import { setWebSocketComponent } from './ui/components/StreamMonitor'
 
+const fifteenMinutesMs = 15 * 60 * 1000
+
 clearReactDevPerformanceTimelineEverySecond()
+reloadWhenLeftIdle(fifteenMinutesMs)
 
 const realisticLatencyMs = DemoWebSocket.latencyMs
 
