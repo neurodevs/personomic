@@ -35,6 +35,7 @@
     "deploy.web": "yarn run deploy.demo && yarn run deploy.site",
     "fix.lint": "eslint --fix --cache \"**/*.ts\" \"**/*.tsx\"",
     "lint": "eslint --cache \"**/*.ts\" \"**/*.tsx\"",
+    "perf.landing": "node scripts/perf/measureLandingDemo.mjs",
     "rebuild": "yarn run clean.all && yarn install && yarn run build.dev",
     "run.fakeStreams": "node scripts/runFakeStreams.mjs",
     "run.muse": "node scripts/runMuse.mjs",
