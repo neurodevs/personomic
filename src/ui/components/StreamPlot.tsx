@@ -8,6 +8,7 @@ import {
     PeakFinderFactory,
 } from '../peakFinding/peakFinders'
 import BandPowers, { frequencyBands } from './BandPowers'
+import CollapseToggle, { collapseToggleClassName } from './CollapseToggle'
 import WindowPicker, {
     windowLabelFor,
     windowPickerClassName,
@@ -112,15 +113,24 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
     )
     const yAxisLabelsKey = yAxisLabels.join('\n')
 
-    const toggleHiddenUnlessClickedOnWindowPicker = useCallback(
+    const toggleHidden = useCallback(
+        () => setIsHidden((wasHidden) => !wasHidden),
+        []
+    )
+
+    const toggleHiddenUnlessClickedOnControls = useCallback(
         (event: React.MouseEvent) => {
             const clicked = event.target as Element
 
-            if (!clicked.closest(`.${windowPickerClassName}`)) {
-                setIsHidden((wasHidden) => !wasHidden)
+            if (
+                !clicked.closest(
+                    `.${windowPickerClassName}, .${collapseToggleClassName}`
+                )
+            ) {
+                toggleHidden()
             }
         },
-        []
+        [toggleHidden]
     )
 
     const onMarkTimestampRef = useRef(onMarkTimestamp)
@@ -812,9 +822,14 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
                 .join(' ')}
             style={plotStyle}
             data-testid={`stream-plot-${name}`}
-            onClick={toggleHiddenUnlessClickedOnWindowPicker}
+            onClick={toggleHiddenUnlessClickedOnControls}
         >
             <header className="stream-plot__header">
+                <CollapseToggle
+                    label={`${name} plots`}
+                    isExpanded={!isHidden}
+                    onToggle={toggleHidden}
+                />
                 <span className="stream-plot__indicator" />
                 <span className="stream-plot__name">{name}</span>
                 {bandPowersByChannel && channelCount > 0 && (

@@ -35,6 +35,51 @@ export default class DevicePanelTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async collapsesAndExpandsWithItsToggle() {
+        this.renderPanel({ device: this.deviceWithStream })
+        const states = [this.collapseState]
+
+        fireEvent.click(this.collapseToggle!)
+        states.push(this.collapseState)
+
+        fireEvent.click(this.collapseToggle!)
+        states.push(this.collapseState)
+
+        assert.isEqualDeep(
+            states,
+            [
+                { isExpanded: 'true', arePlotsHidden: false },
+                { isExpanded: 'false', arePlotsHidden: true },
+                { isExpanded: 'true', arePlotsHidden: false },
+            ],
+            'Did not collapse and expand with its toggle!'
+        )
+    }
+
+    @test()
+    protected static async turnsItsToggleWhenCardIsClicked() {
+        this.renderPanel({ device: this.deviceWithStream })
+
+        fireEvent.click(this.panel)
+
+        assert.isEqual(
+            this.collapseState.isExpanded,
+            'false',
+            'Did not turn its toggle when card was clicked!'
+        )
+    }
+
+    @test()
+    protected static async offersNoCollapsingWithoutStreams() {
+        this.renderPanel()
+
+        assert.isFalse(
+            this.collapseToggle !== null,
+            'Offered collapsing without streams!'
+        )
+    }
+
+    @test()
     protected static async offersSettingsOfBiosensorWithStreamsToTurnOff() {
         this.renderPanel()
 
@@ -674,6 +719,28 @@ export default class DevicePanelTest extends AbstractPackageTest {
             label: this.deviceKey,
             streams: [],
             describedStreams: [],
+        }
+    }
+
+    private static get deviceWithStream() {
+        return {
+            ...this.device(),
+            streams: [{ name: 'Muse EEG', wssPort: 8080 }],
+        }
+    }
+
+    private static get collapseToggle() {
+        return screen.queryByRole('button', {
+            name: `${this.deviceKey} plots`,
+        })
+    }
+
+    private static get collapseState() {
+        return {
+            isExpanded: this.collapseToggle?.getAttribute('aria-expanded'),
+            arePlotsHidden: this.panel
+                .querySelector('.stream-monitor__device-streams')
+                ?.hasAttribute('hidden'),
         }
     }
 

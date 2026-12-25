@@ -4,6 +4,7 @@ import type { CytonExgType } from '@neurodevs/node-biosensors'
 
 import displayNameOf from '../../functions/displayNameOf'
 import { anyMuseName } from '../hooks/useBiosensorChoices'
+import CollapseToggle from './CollapseToggle'
 import type { BiosignalDevice, DeviceStatus } from './StreamMonitor'
 import IdentifierInput, {
     DeviceIdentifier,
@@ -93,6 +94,11 @@ const DevicePanel: React.FC<DevicePanelProps> = ({
 
     const [arePlotsHidden, setArePlotsHidden] = useState(false)
 
+    const togglePlots = useCallback(
+        () => setArePlotsHidden((wereHidden) => !wereHidden),
+        []
+    )
+
     const togglePlotsUnlessClickedOnContents = useCallback(
         (event: React.MouseEvent) => {
             const clicked = event.target as Element
@@ -102,10 +108,10 @@ const DevicePanel: React.FC<DevicePanelProps> = ({
                     `input, button, .${deviceStreamsClassName}, .${deviceSettingsClassName}`
                 )
             ) {
-                setArePlotsHidden((wereHidden) => !wereHidden)
+                togglePlots()
             }
         },
-        []
+        [togglePlots]
     )
 
     const removeDevice = useCallback(
@@ -135,6 +141,13 @@ const DevicePanel: React.FC<DevicePanelProps> = ({
                     >
                         <GripIcon />
                     </button>
+                )}
+                {hasStreams && (
+                    <CollapseToggle
+                        label={`${device.label} plots`}
+                        isExpanded={!arePlotsHidden}
+                        onToggle={togglePlots}
+                    />
                 )}
                 {isStatusShown && <DeviceStatusIndicator status={status} />}
                 <span

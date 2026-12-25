@@ -2625,7 +2625,7 @@ export default class StreamPlotTest extends AbstractPackageTest {
 
         const numAssignments = this.countOnclickAssignmentsTo([
             ...document.querySelectorAll(
-                '.stream-plot, .stream-plot__channel, .stream-plot__window-button'
+                '.stream-plot, .stream-plot__channel, .stream-plot button'
             ),
         ])
 
@@ -2889,6 +2889,41 @@ export default class StreamPlotTest extends AbstractPackageTest {
             },
             { numChannels: 0, arePlotsDestroyed: [true, true] },
             'Did not hide channels when clicked!'
+        )
+    }
+
+    @test()
+    protected static async collapsesAndExpandsWithItsToggle() {
+        await this.render(this.twoChannels)
+        const states = [this.collapseState]
+
+        fireEvent.click(this.collapseToggle)
+        states.push(this.collapseState)
+
+        fireEvent.click(this.collapseToggle)
+        states.push(this.collapseState)
+
+        assert.isEqualDeep(
+            states,
+            [
+                { isExpanded: 'true', numChannels: 2 },
+                { isExpanded: 'false', numChannels: 0 },
+                { isExpanded: 'true', numChannels: 2 },
+            ],
+            'Did not collapse and expand with its toggle!'
+        )
+    }
+
+    @test()
+    protected static async turnsItsToggleWhenCardIsClicked() {
+        await this.render(this.twoChannels)
+
+        this.clickPlot()
+
+        assert.isEqual(
+            this.collapseState.isExpanded,
+            'false',
+            'Did not turn its toggle when card was clicked!'
         )
     }
 
@@ -4076,6 +4111,18 @@ export default class StreamPlotTest extends AbstractPackageTest {
         channel = 0
     ) {
         fireEvent.click(FakeUPlot.instances[channel].over, position)
+    }
+
+    private static get collapseToggle() {
+        return screen.getByRole('button', { name: `${this.plotName} plots` })
+    }
+
+    private static get collapseState() {
+        return {
+            isExpanded: this.collapseToggle.getAttribute('aria-expanded'),
+            numChannels: this.plot.querySelectorAll('.stream-plot__channel')
+                .length,
+        }
     }
 
     private static clickPlot() {
