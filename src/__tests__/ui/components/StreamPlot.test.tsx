@@ -2915,6 +2915,24 @@ export default class StreamPlotTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async leavesCollapsingToGivenToggle() {
+        let numToggles = 0
+        await this.render({
+            ...this.twoChannels,
+            toggle: { isOpen: false, onToggle: () => numToggles++ },
+        })
+
+        this.clickPlot()
+        fireEvent.click(this.collapseToggle)
+
+        assert.isEqualDeep(
+            { numToggles, ...this.collapseState },
+            { numToggles: 2, isExpanded: 'false', numChannels: 0 },
+            'Did not leave collapsing to given toggle!'
+        )
+    }
+
+    @test()
     protected static async turnsItsToggleWhenCardIsClicked() {
         await this.render(this.twoChannels)
 

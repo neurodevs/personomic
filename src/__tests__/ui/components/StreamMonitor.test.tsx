@@ -2046,11 +2046,14 @@ export default class StreamMonitorTest extends AbstractPackageTest {
         fireEvent.click(this.descriptionToggle!)
 
         assert.isEqualDeep(
-            screen.getAllByRole('group').map((card) =>
-                within(card)
-                    .getAllByRole('heading')
-                    .map((heading) => heading.textContent)
-            ),
+            screen
+                .getAllByRole('group')
+                .filter((group) => group !== this.cardControls)
+                .map((card) =>
+                    within(card)
+                        .getAllByRole('heading')
+                        .map((heading) => heading.textContent)
+                ),
             [
                 [first.deviceName, first.streams[0].type],
                 [second.deviceName, second.streams[0].type],
@@ -2904,6 +2907,92 @@ export default class StreamMonitorTest extends AbstractPackageTest {
             this.twoDevices.map((device) => this.shownPlotsOf(device.name)),
             [[], this.plotIdsFor(this.twoDevices[1].streams)],
             'Did not hide plots of clicked device only!'
+        )
+    }
+
+    @test()
+    protected static async stepsCardsThroughEachLevelOfCollapse() {
+        this.setFakeStreamPlot()
+        await this.render(this.twoDevices)
+        const states = [this.openCards]
+
+        for (const name of [
+            'Collapse one level',
+            'Collapse one level',
+            'Expand one level',
+            'Expand one level',
+        ]) {
+            this.clickCardControl(name)
+            states.push(this.openCards)
+        }
+
+        const allOpen = { biosensors: [true, true], areModalitiesOpen: true }
+        const onlyBiosensorsOpen = { ...allOpen, areModalitiesOpen: false }
+        const allClosed = {
+            biosensors: [false, false],
+            areModalitiesOpen: false,
+        }
+
+        assert.isEqualDeep(
+            states,
+            [
+                allOpen,
+                onlyBiosensorsOpen,
+                allClosed,
+                onlyBiosensorsOpen,
+                allOpen,
+            ],
+            'Did not step cards through each level of collapse!'
+        )
+    }
+
+    @test()
+    protected static async collapsesAndExpandsAllCardsAtOnce() {
+        this.setFakeStreamPlot()
+        await this.render(this.twoDevices)
+
+        this.clickCardControl('Collapse all')
+        const collapsed = this.openCards
+        this.clickCardControl('Expand all')
+
+        assert.isEqualDeep(
+            { collapsed, expanded: this.openCards },
+            {
+                collapsed: {
+                    biosensors: [false, false],
+                    areModalitiesOpen: false,
+                },
+                expanded: { biosensors: [true, true], areModalitiesOpen: true },
+            },
+            'Did not collapse and expand all cards at once!'
+        )
+    }
+
+    @test()
+    protected static async collapsesOneModalityOfOneBiosensorOnly() {
+        this.setFakeStreamPlot()
+        await this.render(this.twoDevices)
+        const names = this.twoDevices.flatMap((device) =>
+            device.streams.map((stream) => stream.name)
+        )
+
+        act(() => this.latestPlotPropsFor(names[0])?.toggle?.onToggle())
+
+        assert.isEqualDeep(
+            names.map((name) => this.latestPlotPropsFor(name)?.toggle?.isOpen),
+            names.map((_, index) => index !== 0),
+            'Did not collapse one modality of one biosensor only!'
+        )
+    }
+
+    @test()
+    protected static async offersNoCardControlsWithoutStreams() {
+        this.setFakeStreamPlot()
+        await this.mount([this.deviceName])
+
+        assert.isFalse(
+            this.cardControls !== null,
+            'Offered card controls without streams!'
         )
     }
 
@@ -4528,6 +4617,29 @@ export default class StreamMonitorTest extends AbstractPackageTest {
     private static chooseWindowForAllGraphs(option: string) {
         fireEvent.click(screen.getByTitle('Change time window of all graphs'))
         fireEvent.click(screen.getByRole('menuitemradio', { name: option }))
+    }
+
+    private static get cardControls() {
+        return screen.queryByRole('group', { name: 'All cards' })
+    }
+
+    private static clickCardControl(name: string) {
+        fireEvent.click(
+            within(this.cardControls!).getByRole('button', { name })
+        )
+    }
+
+    private static get openCards() {
+        return {
+            biosensors: this.twoDevices.map(
+                (device) => this.shownPlotsOf(device.name).length > 0
+            ),
+            areModalitiesOpen: this.twoDevices
+                .flatMap((device) => device.streams)
+                .every(
+                    ({ name }) => this.latestPlotPropsFor(name)?.toggle?.isOpen
+                ),
+        }
     }
 
     private static get monitorHeader() {

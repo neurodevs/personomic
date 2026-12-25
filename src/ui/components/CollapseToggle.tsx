@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useCallback, useState } from 'react'
 
 const CollapseToggle: React.FC<CollapseToggleProps> = ({
     label,
@@ -32,6 +32,18 @@ const CollapseToggle: React.FC<CollapseToggleProps> = ({
 export default CollapseToggle
 
 export const collapseToggleClassName = 'collapse-toggle'
+
+export function useOwnToggleUnlessGiven(given?: Toggle): Toggle {
+    const [isOpen, setIsOpen] = useState(true)
+    const onToggle = useCallback(() => setIsOpen((wasOpen) => !wasOpen), [])
+
+    return given ?? { isOpen, onToggle }
+}
+
+export interface Toggle {
+    isOpen: boolean
+    onToggle: () => void
+}
 
 export interface CollapseToggleProps {
     label: string

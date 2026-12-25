@@ -75,6 +75,52 @@ export default class ExpandControlsTest extends AbstractPackageTest {
         assert.isEqual(this.openKeys, 'b', 'Did not toggle one key!')
     }
 
+    @test()
+    protected static async startsWithEveryLevelOpenWhenAsked() {
+        render(<Harness levels={this.levels} startsOpen />)
+
+        const openAtStart = this.openKeys
+        fireEvent.click(this.button('Collapse one level'))
+        const openAfterOne = this.openKeys
+        fireEvent.click(this.button('Collapse one level'))
+
+        assert.isEqualDeep(
+            { openAtStart, openAfterOne, openAfterTwo: this.openKeys },
+            { openAtStart: 'a,b,a/c', openAfterOne: 'a,b', openAfterTwo: '' },
+            'Did not start with every level open!'
+        )
+    }
+
+    @test()
+    protected static async opensKeysArrivingLaterWhenStartingOpen() {
+        const { rerender } = render(<Harness levels={[['a']]} startsOpen />)
+
+        fireEvent.click(this.button('Collapse all'))
+        rerender(<Harness levels={[['a', 'b']]} startsOpen />)
+
+        assert.isEqual(
+            this.openKeys,
+            'b',
+            'Did not open only the key arriving later!'
+        )
+    }
+
+    @test()
+    protected static async keepsClickHandlersAsItRerenders() {
+        const { rerender } = render(<Harness levels={this.levels} />)
+        const numAssignments = this.countOnclickAssignmentsTo([
+            ...document.querySelectorAll('button'),
+        ])
+
+        rerender(<Harness levels={[['a', 'b'], ['a/c']]} />)
+
+        assert.isEqual(
+            numAssignments(),
+            0,
+            'Did not keep click handlers as it rerendered!'
+        )
+    }
+
     private static button(name: string | RegExp) {
         return screen.getByRole('button', { name })
     }
@@ -84,8 +130,11 @@ export default class ExpandControlsTest extends AbstractPackageTest {
     }
 }
 
-const Harness: React.FC<{ levels: string[][] }> = ({ levels }) => {
-    const { controls, toggleOf } = useExpandLevels(levels)
+const Harness: React.FC<{ levels: string[][]; startsOpen?: boolean }> = ({
+    levels,
+    startsOpen,
+}) => {
+    const { controls, toggleOf } = useExpandLevels(levels, { startsOpen })
 
     return (
         <>

@@ -4,7 +4,10 @@ import type { CytonExgType } from '@neurodevs/node-biosensors'
 
 import displayNameOf from '../../functions/displayNameOf'
 import { anyMuseName } from '../hooks/useBiosensorChoices'
-import CollapseToggle from './CollapseToggle'
+import CollapseToggle, {
+    Toggle,
+    useOwnToggleUnlessGiven,
+} from './CollapseToggle'
 import type { BiosignalDevice, DeviceStatus } from './StreamMonitor'
 import IdentifierInput, {
     DeviceIdentifier,
@@ -29,6 +32,7 @@ const DevicePanel: React.FC<DevicePanelProps> = ({
     exgType = 'ExG',
     onExgTypeChange,
     onMove,
+    toggle,
     children,
 }) => {
     const hasStreams = device.streams.length > 0
@@ -92,12 +96,8 @@ const DevicePanel: React.FC<DevicePanelProps> = ({
         }
     }
 
-    const [arePlotsHidden, setArePlotsHidden] = useState(false)
-
-    const togglePlots = useCallback(
-        () => setArePlotsHidden((wereHidden) => !wereHidden),
-        []
-    )
+    const { isOpen: arePlotsShown, onToggle: togglePlots } =
+        useOwnToggleUnlessGiven(toggle)
 
     const togglePlotsUnlessClickedOnContents = useCallback(
         (event: React.MouseEvent) => {
@@ -145,7 +145,7 @@ const DevicePanel: React.FC<DevicePanelProps> = ({
                 {hasStreams && (
                     <CollapseToggle
                         label={`${device.label} plots`}
-                        isExpanded={!arePlotsHidden}
+                        isExpanded={arePlotsShown}
                         onToggle={togglePlots}
                     />
                 )}
@@ -248,7 +248,7 @@ const DevicePanel: React.FC<DevicePanelProps> = ({
                 />
             )}
             {hasStreams && (
-                <div className={deviceStreamsClassName} hidden={arePlotsHidden}>
+                <div className={deviceStreamsClassName} hidden={!arePlotsShown}>
                     {children}
                 </div>
             )}
@@ -349,6 +349,7 @@ export interface DevicePanelProps {
     exgType?: string
     onExgTypeChange?: (name: string, exgType: string) => void
     onMove?: (key: string, toKey: string, placement: DropPlacement) => void
+    toggle?: Toggle
     children?: React.ReactNode
 }
 

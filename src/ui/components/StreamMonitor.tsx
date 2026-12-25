@@ -7,6 +7,7 @@ import {
     Recording,
 } from '../../functions/readXdfRecording'
 import DevicePanel from './DevicePanel'
+import ExpandControls, { useExpandLevels } from './ExpandControls'
 import { DeviceIdentifier, ScannedIdentifier } from './IdentifierInput'
 import RawXdf from './RawXdf'
 import WindowPicker from './WindowPicker'
@@ -169,6 +170,12 @@ const StreamMonitor: React.FC<StreamMonitorProps> = (
     )
     const streams = devices.flatMap((device) => device.streams)
     const streamNames = [...new Set(streams.map((stream) => stream.name))]
+
+    const cardLevels = cardLevelsOf(devices)
+    const { controls: cardControls, toggleOf: cardToggleOf } = useExpandLevels(
+        cardLevels,
+        { startsOpen: true }
+    )
 
     const windowSecondsByPort: Record<number, number> = Object.fromEntries(
         devices.flatMap((device) =>
@@ -650,16 +657,27 @@ const StreamMonitor: React.FC<StreamMonitorProps> = (
     return (
         <div className="stream-monitor" data-testid="stream-monitor">
             {devices.length > 0 && !isBeforeConnect && (
-                <div className="stream-monitor__header">
-                    All graphs ·{' '}
-                    <WindowPicker
-                        seconds={windowSecondsSharedBy(
-                            windowSecondsByPort,
-                            chosenWindowSecondsForAll ?? windowSeconds
-                        )}
-                        onChange={chooseWindowSecondsForAll}
-                        title="Change time window of all graphs"
-                    />
+                <div className="stream-monitor__controls">
+                    {cardLevels.length > 0 && (
+                        <div
+                            role="group"
+                            aria-label="All cards"
+                            className="stream-monitor__card-controls"
+                        >
+                            <ExpandControls {...cardControls} />
+                        </div>
+                    )}
+                    <div className="stream-monitor__header">
+                        All graphs ·{' '}
+                        <WindowPicker
+                            seconds={windowSecondsSharedBy(
+                                windowSecondsByPort,
+                                chosenWindowSecondsForAll ?? windowSeconds
+                            )}
+                            onChange={chooseWindowSecondsForAll}
+                            title="Change time window of all graphs"
+                        />
+                    </div>
                 </div>
             )}
             {(recording !== undefined || isRecording) && (
@@ -720,6 +738,7 @@ const StreamMonitor: React.FC<StreamMonitorProps> = (
                         onDisabledStreamsChange={onDisabledStreamsChange}
                         exgType={exgTypes[device.key]}
                         onExgTypeChange={onExgTypeChange}
+                        toggle={cardToggleOf(deviceCardKeyOf(device))}
                     >
                         {quickestFirst(device.streams).map((stream) => (
                             <StreamPlotComponent
@@ -760,6 +779,9 @@ const StreamMonitor: React.FC<StreamMonitorProps> = (
                                     marksTime ? seekToShowUpTo : undefined
                                 }
                                 sessionStartTimestamp={sessionStartTimestamp}
+                                toggle={cardToggleOf(
+                                    streamCardKeyOf(device, stream)
+                                )}
                             />
                         ))}
                     </DevicePanel>
@@ -770,6 +792,29 @@ const StreamMonitor: React.FC<StreamMonitorProps> = (
 }
 
 export default StreamMonitor
+
+function cardLevelsOf(devices: BiosignalDevice[]) {
+    const withStreams = devices.filter(({ streams }) => streams.length > 0)
+
+    return withStreams.length === 0
+        ? []
+        : [
+              withStreams.map(deviceCardKeyOf),
+              withStreams.flatMap((device) =>
+                  device.streams.map((stream) =>
+                      streamCardKeyOf(device, stream)
+                  )
+              ),
+          ]
+}
+
+function deviceCardKeyOf({ key }: { key: string }) {
+    return encodeURIComponent(key)
+}
+
+function streamCardKeyOf(device: { key: string }, stream: { name: string }) {
+    return `${deviceCardKeyOf(device)}/${encodeURIComponent(stream.name)}`
+}
 
 function windowSecondsSharedBy(
     windowSecondsByPort: Record<number, number>,

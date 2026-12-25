@@ -8,7 +8,11 @@ import {
     PeakFinderFactory,
 } from '../peakFinding/peakFinders'
 import BandPowers, { frequencyBands } from './BandPowers'
-import CollapseToggle, { collapseToggleClassName } from './CollapseToggle'
+import CollapseToggle, {
+    collapseToggleClassName,
+    Toggle,
+    useOwnToggleUnlessGiven,
+} from './CollapseToggle'
 import WindowPicker, {
     windowLabelFor,
     windowPickerClassName,
@@ -38,6 +42,7 @@ export interface StreamPlotProps {
     yLimits?: YLimits
     units?: string
     channelUnits?: string[]
+    toggle?: Toggle
 }
 
 export interface YLimits {
@@ -84,6 +89,7 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
         yLimits,
         units,
         channelUnits,
+        toggle,
     } = props
 
     const yMinLimit = yLimits?.min
@@ -101,7 +107,8 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
     const [containerWidth, setContainerWidth] = useState(0)
     const plotWidth = width ?? containerWidth
 
-    const [isHidden, setIsHidden] = useState(false)
+    const { isOpen, onToggle: toggleHidden } = useOwnToggleUnlessGiven(toggle)
+    const isHidden = !isOpen
 
     const channelCount =
         timestamps.length > 0 ? samples.length / timestamps.length : 0
@@ -112,11 +119,6 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
         shownUnitOf(units ?? channelUnits?.[channel])
     )
     const yAxisLabelsKey = yAxisLabels.join('\n')
-
-    const toggleHidden = useCallback(
-        () => setIsHidden((wasHidden) => !wasHidden),
-        []
-    )
 
     const toggleHiddenUnlessClickedOnControls = useCallback(
         (event: React.MouseEvent) => {
@@ -827,7 +829,7 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
             <header className="stream-plot__header">
                 <CollapseToggle
                     label={`${name} plots`}
-                    isExpanded={!isHidden}
+                    isExpanded={isOpen}
                     onToggle={toggleHidden}
                 />
                 <span className="stream-plot__indicator" />

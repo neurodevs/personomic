@@ -57,6 +57,24 @@ export default class DevicePanelTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async leavesCollapsingToGivenToggle() {
+        let numToggles = 0
+        this.renderPanel({
+            device: this.deviceWithStream,
+            toggle: { isOpen: false, onToggle: () => numToggles++ },
+        })
+
+        fireEvent.click(this.panel)
+        fireEvent.click(this.collapseToggle!)
+
+        assert.isEqualDeep(
+            { numToggles, ...this.collapseState },
+            { numToggles: 2, isExpanded: 'false', arePlotsHidden: true },
+            'Did not leave collapsing to given toggle!'
+        )
+    }
+
+    @test()
     protected static async turnsItsToggleWhenCardIsClicked() {
         this.renderPanel({ device: this.deviceWithStream })
 

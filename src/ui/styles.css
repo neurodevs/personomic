@@ -518,7 +518,7 @@ body {
   font-size: 11px;
 }
 
-.biosensors .stream-monitor__header {
+.biosensors .stream-monitor__controls {
   line-height: 30px;
 }
 
@@ -2005,11 +2005,23 @@ input.event-markers__name,
   gap: 20px;
 }
 
-.stream-monitor__header {
+.stream-monitor__controls {
   position: absolute;
   top: 0;
   right: 0;
+  display: flex;
+  align-items: center;
+  gap: 16px;
   line-height: 15px;
+}
+
+.stream-monitor__card-controls {
+  display: flex;
+  gap: 6px;
+  line-height: normal;
+}
+
+.stream-monitor__header {
   color: var(--text-muted);
   font-family: var(--font-mono);
   font-size: 11px;
@@ -2747,6 +2759,11 @@ input.event-markers__name,
 
   .stream-plot__header {
     flex-wrap: wrap;
+  }
+
+  .stream-monitor__controls {
+    position: static;
+    justify-content: space-between;
   }
 
   .stream-plot__channels {
