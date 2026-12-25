@@ -6,8 +6,10 @@ import './ui/styles.css'
 import clearPerformanceMeasuresEvery from './functions/clearPerformanceMeasuresEvery'
 import App from './ui/App'
 import { Downsampling } from './ui/components/StreamPlot'
+import findPeaksInTheBackground from './ui/peakFinding/findPeaksInTheBackground'
 
 clearReactDevPerformanceTimelineEverySecond()
+findPeaksInTheBackground()
 
 createRoot(document.getElementById('root')!).render(
     <StrictMode>

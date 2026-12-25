@@ -13,11 +13,13 @@ import tours from './demo/tours'
 import watchWhetherOutOfSight from './demo/watchWhetherOutOfSight'
 import App from './ui/App'
 import { setClock, setWebSocketComponent } from './ui/components/StreamMonitor'
+import findPeaksInTheBackground from './ui/peakFinding/findPeaksInTheBackground'
 
 const fifteenMinutesMs = 15 * 60 * 1000
 
 clearReactDevPerformanceTimelineEverySecond()
 reloadWhenLeftIdle(fifteenMinutesMs)
+findPeaksInTheBackground()
 
 const realisticLatencyMs = DemoWebSocket.latencyMs
 

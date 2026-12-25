@@ -7,6 +7,7 @@ import FakeResizeObserver from '../../../testDoubles/ResizeObserver/FakeResizeOb
 import FakeUPlot from '../../../testDoubles/UPlot/FakeUPlot'
 import StreamPlot, {
     Downsampling,
+    setPeakFinderFactory,
     StreamPlotProps,
 } from '../../../ui/components/StreamPlot'
 import AbstractPackageTest from '../../AbstractPackageTest'
@@ -983,6 +984,69 @@ export default class StreamPlotTest extends AbstractPackageTest {
             this.heartRate,
             'Ready in 19s',
             'Did not count down from first data after it left the window!'
+        )
+    }
+
+    @test()
+    protected static async showsPeaksItsFinderFindsLater() {
+        const answers = this.answerPeakSearchesLater()
+        await this.renderOneChannelAt(
+            [0, 10, 10.8, 11.6, 30],
+            this.heartRateOverThirtySeconds
+        )
+        const beforeFound = this.heartRate
+
+        act(() => answers.at(-1)!.onFound([[10, 10.8, 11.6]]))
+
+        assert.isEqualDeep(
+            [beforeFound, this.heartRate],
+            ['-- bpm', '75 bpm'],
+            'Did not show peaks its finder found later!'
+        )
+    }
+
+    @test()
+    protected static async givesPeakMarkersDataBeforeAnyPeaksAreFound() {
+        this.answerPeakSearchesLater()
+
+        await this.renderOneChannelAt(
+            [0, 10, 10.8, 11.6, 30],
+            this.heartRateOverThirtySeconds
+        )
+
+        assert.isEqual(
+            FakeUPlot.latest.data.length,
+            FakeUPlot.latest.options.series.length,
+            'Did not give peak markers data before any peaks were found!'
+        )
+    }
+
+    @test()
+    protected static async ignoresPeaksFoundByAFinderItNoLongerUses() {
+        const answers = this.answerPeakSearchesLater()
+        const timestamps = [0, 10, 10.8, 11.6, 30]
+        const { rerender } = await this.renderOneChannelAt(
+            timestamps,
+            this.heartRateOverThirtySeconds
+        )
+        rerender(
+            <StreamPlot
+                name={this.plotName}
+                samples={timestamps.map(() => 1)}
+                timestamps={timestamps}
+                detectPeaks={{
+                    ...this.heartRateOverThirtySeconds,
+                    sampleRate: 128,
+                }}
+            />
+        )
+
+        act(() => answers[0].onFound([[10, 10.8, 11.6]]))
+
+        assert.isEqualDeep(
+            [answers.map((answer) => answer.sampleRate), this.heartRate],
+            [[64, 128], '-- bpm'],
+            'Did not ignore peaks found by a finder it no longer uses!'
         )
     }
 
@@ -3707,6 +3771,19 @@ export default class StreamPlotTest extends AbstractPackageTest {
             timestamps,
             detectPeaks,
         })
+    }
+
+    private static answerPeakSearchesLater() {
+        const answers: {
+            sampleRate: number
+            onFound: (peakTimestamps: number[][]) => void
+        }[] = []
+
+        setPeakFinderFactory((sampleRate) => ({
+            find: (_searches, onFound) => answers.push({ sampleRate, onFound }),
+        }))
+
+        return answers
     }
 
     private static get heartRate() {

@@ -13,8 +13,10 @@ import FakeResizeObserver from '../testDoubles/ResizeObserver/FakeResizeObserver
 import FakeSpeaker from '../testDoubles/Speaker/FakeSpeaker'
 import {
     setIntersectionObserverComponent,
+    setPeakFinderFactory,
     setResizeObserverComponent,
 } from '../ui/components/StreamPlot'
+import { findPeaksInThisThread } from '../ui/peakFinding/peakFinders'
 
 export default class AbstractPackageTest extends AbstractModuleTest {
     static {
@@ -33,6 +35,7 @@ export default class AbstractPackageTest extends AbstractModuleTest {
 
         PpgPeakDetector.Class = FakePpgDetector
         FakePpgDetector.resetTestDouble()
+        setPeakFinderFactory(findPeaksInThisThread)
 
         setSpeaker(FakeSpeaker)
         FakeSpeaker.resetTestDouble()

@@ -1,10 +1,12 @@
-import PpgPeakDetector, {
-    PpgDetector,
-} from '@neurodevs/node-biosignal-processing/build/impl/PpgPeakDetector.js'
 import { createFft } from '@neurodevs/node-signal-processing'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import uPlot from 'uplot'
 
+import {
+    findPeaksInThisThread,
+    PeakFinder,
+    PeakFinderFactory,
+} from '../peakFinding/peakFinders'
 import BandPowers, { frequencyBands } from './BandPowers'
 import WindowPicker, {
     windowLabelFor,
@@ -213,13 +215,15 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
     const peakChannelsKey = peakChannels?.join('\n')
     const channelNamesKey = channelNames?.join('\n')
 
-    const peakDetector = useMemo(
+    const peakFinder = useMemo(
         () =>
             peakSampleRate !== undefined
-                ? PpgPeakDetector.Create({ sampleRate: peakSampleRate })
+                ? createPeakFinder(peakSampleRate)
                 : undefined,
         [peakSampleRate]
     )
+    const currentPeakFinderRef = useRef(peakFinder)
+    currentPeakFinderRef.current = peakFinder
 
     const valuesOf = (channel: number, from = 0) =>
         Array.from(
@@ -285,9 +289,11 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
 
     const settledBeatsRef = useRef<(SettledBeats | undefined)[]>([])
 
-    const detectedPeakTimestampsByChannel = useMemo(() => {
-        if (!peakDetector || knownPeakTimestamps) {
-            return undefined
+    const [detected, setDetected] = useState<DetectedPeaks>()
+
+    useEffect(() => {
+        if (!peakFinder || knownPeakTimestamps) {
+            return
         }
 
         const span = {
@@ -303,30 +309,45 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
                   )
                 : 0
 
-        settledBeatsRef.current = eachChannel((channel) => {
-            if (!isPeakChannel(channel)) {
-                return undefined
+        const searchedChannels = eachChannel((channel) => channel).filter(
+            isPeakChannel
+        )
+
+        const searches = searchedChannels.map((channel) => {
+            const from = firstDetected(settledBeatsRef.current[channel])
+
+            return {
+                values: valuesOf(channel, from),
+                timestamps: Array.from(timestamps.slice(from)),
             }
-
-            const earlier = settledBeatsRef.current[channel]
-            const from = firstDetected(earlier)
-
-            return withNewlySettledBeats(
-                earlier,
-                peakTimestampsFor(
-                    peakDetector,
-                    valuesOf(channel, from),
-                    Array.from(timestamps.slice(from))
-                ),
-                span
-            )
         })
 
-        return settledBeatsRef.current.map(
-            (settled) => settled?.peakTimestamps ?? new Set<number>()
-        )
+        peakFinder.find(searches, (peakTimestampsBySearch) => {
+            if (currentPeakFinderRef.current !== peakFinder) {
+                return
+            }
+
+            settledBeatsRef.current = eachChannel((channel) => {
+                const search = searchedChannels.indexOf(channel)
+
+                return search === -1
+                    ? undefined
+                    : withNewlySettledBeats(
+                          settledBeatsRef.current[channel],
+                          new Set(peakTimestampsBySearch[search]),
+                          span
+                      )
+            })
+
+            setDetected({
+                peakFinder,
+                peakTimestampsByChannel: settledBeatsRef.current.map(
+                    (settled) => settled?.peakTimestamps ?? new Set<number>()
+                ),
+            })
+        })
     }, [
-        peakDetector,
+        peakFinder,
         peakDetectionTick,
         channelCount,
         peakChannelsKey,
@@ -334,9 +355,14 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
         knownPeakTimestamps,
     ])
 
+    const detectedPeakTimestampsByChannel =
+        detected && detected.peakFinder === peakFinder && !knownPeakTimestamps
+            ? detected.peakTimestampsByChannel
+            : undefined
+
     const knownPeakTimestampsByChannel = useMemo(
         () =>
-            peakDetector &&
+            peakFinder &&
             knownPeakTimestamps &&
             eachChannel((channel) =>
                 isPeakChannel(channel)
@@ -347,7 +373,7 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
                     : new Set<number>()
             ),
         [
-            peakDetector,
+            peakFinder,
             knownPeakTimestamps,
             timestamps,
             channelCount,
@@ -361,7 +387,7 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
         detectedPeakTimestampsByChannel ||
         undefined
 
-    const hasPeakMarkers = peakDetector !== undefined
+    const hasPeakMarkers = peakFinder !== undefined
 
     const latestTimestamp = timestamps[timestamps.length - 1]
     const [firstTimestamp, setFirstTimestamp] = useState<number>()
@@ -684,7 +710,7 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
             const dataOfPoints = (points: Point[]): uPlot.AlignedData => [
                 points.map((point) => point.timestamp),
                 points.map((point) => point.value),
-                ...(series.peakTimestamps ? [peakMarkersOf(points)] : []),
+                ...(hasPeakMarkers ? [peakMarkersOf(points)] : []),
             ]
 
             plot.batch(() => {
@@ -693,7 +719,7 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
                         ? [
                               summaries.map((summary) => summary.timestamp),
                               averagedOverNeighbouringPixels(summaries),
-                              ...(series.peakTimestamps
+                              ...(hasPeakMarkers
                                   ? [summaries.map(() => null)]
                                   : []),
                               summaries.map((summary) => summary.max),
@@ -719,6 +745,7 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
             plotWidth,
             downsampling,
             rightEdgeTimestamp,
+            detectedPeakTimestampsByChannel,
         }
 
         const drawChannelsNearTheScreen = () => {
@@ -948,6 +975,7 @@ type LastDraw =
           plotWidth: number
           downsampling?: Downsampling
           rightEdgeTimestamp: number
+          detectedPeakTimestampsByChannel?: Set<number>[]
       }
     | undefined
 
@@ -991,7 +1019,9 @@ function secondsUntilAPixelOfMovement(
         lastDraw?.plots === view.plots &&
         lastDraw.windowSeconds === view.windowSeconds &&
         lastDraw.plotWidth === view.plotWidth &&
-        lastDraw.downsampling === view.downsampling
+        lastDraw.downsampling === view.downsampling &&
+        lastDraw.detectedPeakTimestampsByChannel ===
+            view.detectedPeakTimestampsByChannel
 
     const secondsSinceLastDraw =
         view.rightEdgeTimestamp - (lastDraw?.rightEdgeTimestamp ?? NaN)
@@ -2001,6 +2031,11 @@ function isRightAfterLastOf(beats: number[], beat: number) {
     return last !== undefined && Math.abs(beat - last) < minSecondsBetweenBeats
 }
 
+interface DetectedPeaks {
+    peakFinder: PeakFinder
+    peakTimestampsByChannel: Set<number>[]
+}
+
 interface SettledBeats {
     settled: number[]
     settledUntil: number
@@ -2125,19 +2160,6 @@ function peakTimestampsWithin(peakTimestamps: number[], timestamps: Values) {
     )
 }
 
-function peakTimestampsFor(
-    detector: PpgDetector,
-    values: number[],
-    timestamps: number[]
-) {
-    if (values.length < 2) {
-        return new Set<number>()
-    }
-
-    const { peaks } = detector.run(values, timestamps)
-    return new Set(peaks.map((peak) => peak.timestamp))
-}
-
 function averageBandPowersOf(powersByChannel: (number[] | undefined)[]) {
     const known = powersByChannel.filter((powers) => powers !== undefined)
 
@@ -2258,6 +2280,12 @@ function meanOf(values: number[]) {
 
 function sumOf(values: number[]) {
     return values.reduce((sum, value) => sum + value, 0)
+}
+
+let createPeakFinder: PeakFinderFactory = findPeaksInThisThread
+
+export function setPeakFinderFactory(factory: PeakFinderFactory) {
+    createPeakFinder = factory
 }
 
 export let IntersectionObserverComponent:
