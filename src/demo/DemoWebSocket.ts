@@ -19,6 +19,7 @@ export default class DemoWebSocket {
 
     private static session?: RunningSession
     private static skippedMs = 0
+    private static frozenAtMs?: number
     private static protocols = demoProtocols()
     private static statusSockets = new Set<DemoWebSocket>()
     private static signalTimeoutIds = new Set<ReturnType<typeof setTimeout>>()
@@ -88,8 +89,17 @@ export default class DemoWebSocket {
         return Math.max(0, Math.floor(secondsLeft / 60))
     }
 
-    private static now() {
-        return this.clock() + this.skippedMs
+    public static setIsClockFrozen(isFrozen: boolean) {
+        if (isFrozen) {
+            this.frozenAtMs ??= this.now()
+        } else if (this.frozenAtMs !== undefined) {
+            this.skippedMs = this.frozenAtMs - this.clock()
+            this.frozenAtMs = undefined
+        }
+    }
+
+    public static now() {
+        return this.frozenAtMs ?? this.clock() + this.skippedMs
     }
 
     public static reset() {

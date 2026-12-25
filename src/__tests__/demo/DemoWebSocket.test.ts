@@ -517,6 +517,62 @@ export default class DemoWebSocketTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async streamsNothingWhileItsClockIsFrozen() {
+        await this.startMuse()
+        const eegSocket = await this.openEegSocket()
+
+        let numMessages = 0
+        eegSocket.onmessage = () => numMessages++
+
+        DemoWebSocket.setIsClockFrozen(true)
+        this.nowMs = 1000
+        await new Promise((resolve) => setTimeout(resolve, 10))
+
+        assert.isEqual(
+            numMessages,
+            0,
+            'Streamed samples while its clock was frozen!'
+        )
+    }
+
+    @test()
+    protected static async carriesOnWithoutAGapOnceItsClockIsUnfrozen() {
+        await this.startMuse()
+        const eegSocket = await this.openEegSocket()
+
+        DemoWebSocket.setIsClockFrozen(true)
+        this.nowMs = 5000
+        DemoWebSocket.setIsClockFrozen(true)
+        this.nowMs = 9000
+        DemoWebSocket.setIsClockFrozen(false)
+
+        const data = this.nextMessageOn(eegSocket)
+        this.nowMs = 9500
+
+        const { timestamps } = await data
+
+        assert.isEqualDeep(
+            [timestamps[0], timestamps.length],
+            [0, 128],
+            'Did not carry on without a gap once its clock was unfrozen!'
+        )
+    }
+
+    @test()
+    protected static async tellsTheTimeOnItsClock() {
+        this.nowMs = 1000
+        DemoWebSocket.skipAhead(500)
+        DemoWebSocket.setIsClockFrozen(true)
+        this.nowMs = 4000
+
+        assert.isEqual(
+            DemoWebSocket.now(),
+            1500,
+            'Did not tell the time on its clock!'
+        )
+    }
+
+    @test()
     protected static async streamsNothingWithoutARunningSession() {
         const eegSocket = this.socketOn(8765)
         let numMessages = 0

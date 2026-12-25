@@ -10,8 +10,9 @@ import reloadWhenLeftIdle from './demo/reloadWhenLeftIdle'
 import clearPerformanceMeasuresEvery from './functions/clearPerformanceMeasuresEvery'
 import TourPlayer, { TourBackend } from './demo/TourPlayer'
 import tours from './demo/tours'
+import watchWhetherOutOfSight from './demo/watchWhetherOutOfSight'
 import App from './ui/App'
-import { setWebSocketComponent } from './ui/components/StreamMonitor'
+import { setClock, setWebSocketComponent } from './ui/components/StreamMonitor'
 
 const fifteenMinutesMs = 15 * 60 * 1000
 
@@ -21,6 +22,10 @@ reloadWhenLeftIdle(fifteenMinutesMs)
 const realisticLatencyMs = DemoWebSocket.latencyMs
 
 setWebSocketComponent(DemoWebSocket as unknown as typeof WebSocket)
+setClock(() => DemoWebSocket.now())
+watchWhetherOutOfSight((isOutOfSight) =>
+    DemoWebSocket.setIsClockFrozen(isOutOfSight)
+)
 const demoStorage = keepTheAppsStorageOutOfTheDemo()
 
 const demoBackend: TourBackend = {
