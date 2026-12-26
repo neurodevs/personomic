@@ -469,6 +469,26 @@ export default class StreamPlotTest extends AbstractPackageTest {
         )
     }
 
+    @test('no min', NaN, 10)
+    @test('no max', 0, NaN)
+    @test('neither', NaN, NaN)
+    @test('endless min', -Infinity, 10)
+    @test('endless max', 0, Infinity)
+    protected static async keepsYScaleWhenExtremesAreNotNumbers(
+        min: number,
+        max: number
+    ) {
+        await this.render(this.twoChannels)
+
+        this.yRangeFor(0, 100)
+
+        assert.isEqualDeep(
+            this.yRangeFor(min, max),
+            [0, 100],
+            'Did not keep y-scale when extremes were not numbers!'
+        )
+    }
+
     @test()
     protected static async keepsYScaleOfEachChannelSeparately() {
         await this.render(this.twoChannels)
@@ -2506,6 +2526,77 @@ export default class StreamPlotTest extends AbstractPackageTest {
                 [9, 1],
             ],
             'Did not keep min and max per pixel with light downsampling!'
+        )
+    }
+
+    @test('NaN', NaN)
+    @test('infinity', Infinity)
+    @test('minus infinity', -Infinity)
+    protected static async leavesGapsWhereSamplesAreMissing(missing: number) {
+        await this.render({
+            samples: [missing, 9, missing, 1, 4],
+            timestamps: [0, 1, 2, 3, 4],
+        })
+
+        assert.isEqualDeep(
+            FakeUPlot.latest.data,
+            [
+                [0, 1, 2, 3, 4],
+                [null, 9, null, 1, 4],
+            ],
+            'Did not leave gaps where samples were missing!'
+        )
+    }
+
+    @test('starting with NaN', [NaN, 9, NaN, 1, 4])
+    @test('holding infinities', [4, 9, Infinity, 1, -Infinity])
+    protected static async keepsMinAndMaxOfPixelsWithMissingSamples(
+        samples: number[]
+    ) {
+        await this.render({
+            samples,
+            timestamps: [0, 1, 2, 3, 4],
+            width: 1,
+            downsampling: 'light',
+        })
+
+        assert.isEqualDeep(
+            FakeUPlot.latest.data,
+            [
+                [1, 3],
+                [9, 1],
+            ],
+            'Did not keep min and max of pixels with missing samples!'
+        )
+    }
+
+    @test()
+    protected static async averagesBandOverOnlySamplesThatAreNotMissing() {
+        await this.render({
+            samples: [NaN, 9, NaN, 1, 2],
+            timestamps: [0, 1, 2, 3, 4],
+            width: 1,
+        })
+
+        assert.isEqualDeep(
+            FakeUPlot.latest.data,
+            [[2], [4], [9], [1]],
+            'Did not average band over only samples that are not missing!'
+        )
+    }
+
+    @test()
+    protected static async leavesGapInBandWhereAllSamplesAreMissing() {
+        await this.render({
+            samples: [NaN, NaN, NaN, NaN, NaN],
+            timestamps: [0, 1, 2, 3, 4],
+            width: 1,
+        })
+
+        assert.isEqualDeep(
+            FakeUPlot.latest.data,
+            [[2], [null], [null], [null]],
+            'Did not leave gap in band where all samples were missing!'
         )
     }
 

@@ -715,13 +715,15 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
                 pointsBetween(series, firstVisible, timestamps.length)
 
             const peakMarkersOf = (all: Point[]) =>
-                all.map((point) => (point.isPeak ? point.value : null))
+                all.map((point) =>
+                    point.isPeak ? gapIfMissing(point.value) : null
+                )
 
             const summaries = merged?.buckets.map((bucket) => bucket.summary)
 
             const dataOfPoints = (points: Point[]): uPlot.AlignedData => [
                 points.map((point) => point.timestamp),
-                points.map((point) => point.value),
+                points.map((point) => gapIfMissing(point.value)),
                 ...(hasPeakMarkers ? [peakMarkersOf(points)] : []),
             ]
 
@@ -734,8 +736,12 @@ const StreamPlot: React.FC<StreamPlotProps> = (props: StreamPlotProps) => {
                               ...(hasPeakMarkers
                                   ? [summaries.map(() => null)]
                                   : []),
-                              summaries.map((summary) => summary.max),
-                              summaries.map((summary) => summary.min),
+                              summaries.map((summary) =>
+                                  gapIfMissing(summary.max)
+                              ),
+                              summaries.map((summary) =>
+                                  gapIfMissing(summary.min)
+                              ),
                           ]
                         : dataOfPoints(pointsOf())
                 )
@@ -1068,11 +1074,19 @@ function averagedOverNeighbouringPixels(summaries: BucketSummary[]) {
         include(i, 1)
     }
 
-    return summaries.map((_, i) => {
+    return summaries.map((summary, i) => {
         include(i + reach, 1)
         include(i - reach - 1, -1)
-        return sum / count
+        return summary.count > 0 ? sum / count : null
     })
+}
+
+function gapIfMissing(value: number) {
+    return isMissing(value) ? null : value
+}
+
+function isMissing(value: number) {
+    return !Number.isFinite(value)
 }
 
 function steadyAsTheWindowGrows(bucketSeconds: number) {
@@ -1208,6 +1222,7 @@ function bucketsBetween(
     let peakIdxs: number[] = []
     let sum = 0
     let timestampSum = 0
+    let numTimestamps = 0
     let count = 0
 
     const keepBucket = () => {
@@ -1219,7 +1234,7 @@ function bucketsBetween(
             bucket: bucket!,
             points: idxs.map((i) => pointAt(series, i)),
             summary: {
-                timestamp: timestampSum / count,
+                timestamp: timestampSum / numTimestamps,
                 sum,
                 count,
                 min: minValue,
@@ -1245,18 +1260,28 @@ function bucketsBetween(
             peakIdxs = []
             sum = 0
             timestampSum = 0
+            numTimestamps = 0
             count = 0
-        } else if (value < minValue) {
+        } else if (count === 0 && !isMissing(value)) {
+            minIdx = i
+            maxIdx = i
+            minValue = value
+            maxValue = value
+        } else if (value < minValue && !isMissing(value)) {
             minIdx = i
             minValue = value
-        } else if (value > maxValue) {
+        } else if (value > maxValue && !isMissing(value)) {
             maxIdx = i
             maxValue = value
         }
 
-        sum += value
+        if (!isMissing(value)) {
+            sum += value
+            count++
+        }
+
         timestampSum += timestamps[i]
-        count++
+        numTimestamps++
 
         if (peakTimestamps?.has(timestamps[i])) {
             peakIdxs.push(i)
@@ -1532,7 +1557,8 @@ const latestYRangeByPlot = new WeakMap<uPlot, YRange>()
 
 function yRangeFor(plot: uPlot, visible: VisibleExtremes, limits: YLimits) {
     const latest = latestYRangeByPlot.get(plot)
-    const hasVisibleData = visible.min != null && visible.max != null
+    const hasVisibleData =
+        Number.isFinite(visible.min) && Number.isFinite(visible.max)
 
     if (!hasVisibleData && latest) {
         return latest
