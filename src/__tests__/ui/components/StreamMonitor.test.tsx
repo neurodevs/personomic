@@ -22,6 +22,7 @@ import StreamMonitor, {
     streamColors,
     StreamMonitorProps,
 } from '../../../ui/components/StreamMonitor'
+import { setPeakFinderFactory } from '../../../ui/components/StreamPlot'
 import { DescElement, Recording } from '../../../functions/readXdfRecording'
 import AbstractPackageTest from '../../AbstractPackageTest'
 
@@ -3775,6 +3776,84 @@ export default class StreamMonitorTest extends AbstractPackageTest {
             [[[100.5], [100.5]], undefined],
             'Did not give plots peaks known from whole recording!'
         )
+    }
+
+    @test()
+    protected static async playsWhilePeaksOfWholeRecordingAreStillBeingFound() {
+        const answers = this.answerPeakSearchesLater()
+        await this.play(this.recording, this.peakDetectionOnFirstStream)
+        await this.runFrame()
+
+        const knownBefore = this.knownPeaksOfFirstStream
+
+        await act(async () => answers[0]([[100.5], [101]]))
+
+        assert.isEqualDeep(
+            {
+                numSearches: answers.length,
+                knownBefore,
+                knownAfter: this.knownPeaksOfFirstStream,
+            },
+            {
+                numSearches: 1,
+                knownBefore: undefined,
+                knownAfter: [[100.5], [101]],
+            },
+            'Did not play while peaks of whole recording were being found!'
+        )
+    }
+
+    @test()
+    protected static async ignoresPeaksFoundForAnEarlierRecording() {
+        const answers = this.answerPeakSearchesLater()
+        const { rerender } = await this.play(
+            this.recording,
+            this.peakDetectionOnFirstStream
+        )
+        rerender(
+            this.playing({ ...this.recording }, this.peakDetectionOnFirstStream)
+        )
+
+        await act(async () => answers[0]([[100.5], [101]]))
+
+        assert.isUndefined(
+            this.knownPeaksOfFirstStream,
+            'Did not ignore peaks found for an earlier recording!'
+        )
+    }
+
+    @test()
+    protected static async forgetsKnownPeaksWhenAnotherRecordingPlays() {
+        const answers = this.answerPeakSearchesLater()
+        const { rerender } = await this.play(
+            this.recording,
+            this.peakDetectionOnFirstStream
+        )
+        await act(async () => answers[0]([[100.5], [101]]))
+
+        rerender(
+            this.playing({ ...this.recording }, this.peakDetectionOnFirstStream)
+        )
+
+        assert.isUndefined(
+            this.knownPeaksOfFirstStream,
+            'Did not forget known peaks when another recording played!'
+        )
+    }
+
+    private static answerPeakSearchesLater() {
+        const answers: ((peakTimestamps: number[][]) => void)[] = []
+
+        setPeakFinderFactory(() => ({
+            find: (_searches, onFound) => answers.push(onFound),
+        }))
+
+        return answers
+    }
+
+    private static get knownPeaksOfFirstStream() {
+        return this.latestPlotPropsFor(this.streams[0].name)
+            ?.knownPeakTimestamps
     }
 
     @test()

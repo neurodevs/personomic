@@ -2325,7 +2325,7 @@ function sumOf(values: number[]) {
     return values.reduce((sum, value) => sum + value, 0)
 }
 
-let createPeakFinder: PeakFinderFactory = findPeaksInThisThread
+export let createPeakFinder: PeakFinderFactory = findPeaksInThisThread
 
 export function setPeakFinderFactory(factory: PeakFinderFactory) {
     createPeakFinder = factory

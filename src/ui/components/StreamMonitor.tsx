@@ -1,4 +1,3 @@
-import PpgPeakDetector from '@neurodevs/node-biosignal-processing/build/impl/PpgPeakDetector.js'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 
 import {
@@ -6,6 +5,7 @@ import {
     RecordedStream,
     Recording,
 } from '../../functions/readXdfRecording'
+import { PeakSearch } from '../peakFinding/peakFinders'
 import DevicePanel from './DevicePanel'
 import ExpandControls, { useExpandLevels } from './ExpandControls'
 import { DeviceIdentifier, ScannedIdentifier } from './IdentifierInput'
@@ -14,6 +14,7 @@ import WindowPicker from './WindowPicker'
 import XdfDescription, { DescribedStream } from './XdfDescription'
 import StreamPlot, {
     BandPowerOptions,
+    createPeakFinder,
     Downsampling,
     PeakDetectionOptions,
     YLimits,
@@ -264,10 +265,32 @@ const StreamMonitor: React.FC<StreamMonitorProps> = (
 
     const wssPorts = streams.map((stream) => stream.wssPort).join(',')
 
-    const knownPeakTimestampsByPort = useMemo(
-        () => (recording ? knownPeakTimestampsIn(recording, streams) : {}),
-        [recording, wssPorts]
-    )
+    const [knownPeaks, setKnownPeaks] = useState<KnownPeaks>()
+
+    const knownPeakTimestampsByPort =
+        knownPeaks && knownPeaks.recording === recording
+            ? knownPeaks.timestampsByPort
+            : {}
+
+    useEffect(() => {
+        if (!recording) {
+            return undefined
+        }
+
+        let isOutdated = false
+
+        findPeaksOfWholeRecording(recording, streams, (port, timestamps) => {
+            if (!isOutdated) {
+                setKnownPeaks((previous) =>
+                    withKnownPeaks(previous, recording, port, timestamps)
+                )
+            }
+        })
+
+        return () => {
+            isOutdated = true
+        }
+    }, [recording, wssPorts])
 
     useEffect(() => {
         let pendingByPort: Record<number, StreamData[]> = {}
@@ -1512,12 +1535,29 @@ function playbackOf(
 
 type Playback = ReturnType<typeof playbackOf>
 
-function knownPeakTimestampsIn(
+interface KnownPeaks {
+    recording: Recording
+    timestampsByPort: Record<number, number[][]>
+}
+
+function withKnownPeaks(
+    previous: KnownPeaks | undefined,
     recording: Recording,
-    streams: BiosignalStream[]
+    port: number,
+    timestamps: number[][]
+): KnownPeaks {
+    const earlier =
+        previous?.recording === recording ? previous.timestampsByPort : {}
+
+    return { recording, timestampsByPort: { ...earlier, [port]: timestamps } }
+}
+
+function findPeaksOfWholeRecording(
+    recording: Recording,
+    streams: BiosignalStream[],
+    onFound: (port: number, timestampsByChannel: number[][]) => void
 ) {
     const recorded = recording.devices.flatMap((device) => device.streams)
-    const knownByPort: Record<number, number[][]> = {}
 
     recorded.forEach((stream, index) => {
         const port = playbackPortOf(index)
@@ -1526,34 +1566,22 @@ function knownPeakTimestampsIn(
         )?.detectPeaks
 
         if (detectPeaks) {
-            knownByPort[port] = peakTimestampsOfEachChannel(
-                stream,
-                detectPeaks.sampleRate
+            createPeakFinder(detectPeaks.sampleRate).find(
+                peakSearchesOfEachChannel(stream),
+                (timestampsByChannel) => onFound(port, timestampsByChannel)
             )
         }
     })
-
-    return knownByPort
 }
 
-function peakTimestampsOfEachChannel(
-    stream: RecordedStream,
-    sampleRate: number
-) {
-    const detector = PpgPeakDetector.Create({ sampleRate })
+function peakSearchesOfEachChannel(stream: RecordedStream): PeakSearch[] {
+    const { samples, timestamps } = stream
     const channelCount = channelCountOf(stream)
 
-    return Array.from({ length: channelCount }, (_, channel) => {
-        const values = stream.timestamps.map(
-            (_, i) => stream.samples[i * channelCount + channel]
-        )
-
-        return values.length < 2
-            ? []
-            : detector
-                  .run(values, stream.timestamps)
-                  .peaks.map((peak) => peak.timestamp)
-    })
+    return Array.from({ length: channelCount }, (_, channel) => ({
+        values: timestamps.map((_, i) => samples[i * channelCount + channel]),
+        timestamps,
+    }))
 }
 
 function endOfSamplesBefore(cutoff: number, stream: RecordedStream) {
