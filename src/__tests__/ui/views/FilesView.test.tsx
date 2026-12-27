@@ -3,12 +3,16 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 
 import { RecordingReport } from '../../../functions/reportOnRecording'
 import FakeWebSocket from '../../../testDoubles/WebSocket/FakeWebSocket'
+import { setDownloadFile } from '../../../functions/downloadFile'
+import { setNow } from '../../../ui/components/RecordPathFields'
 import { setWebSocketComponent } from '../../../ui/components/StreamMonitor'
 import FilesView, { ListedRecording } from '../../../ui/views/FilesView'
 import AbstractPackageTest from '../../AbstractPackageTest'
+import contentsOfZip from '../../../testDoubles/Zip/contentsOfZip'
 
 export default class FilesViewTest extends AbstractPackageTest {
     private static played: File[] = []
+    private static downloads: File[] = []
 
     protected static async beforeEach() {
         await super.beforeEach()
@@ -16,6 +20,8 @@ export default class FilesViewTest extends AbstractPackageTest {
         setWebSocketComponent(FakeWebSocket as any)
         FakeWebSocket.resetTestDouble()
         this.played = []
+        this.downloads = []
+        setDownloadFile((file) => this.downloads.push(file))
         localStorage.clear()
     }
 
@@ -325,7 +331,7 @@ export default class FilesViewTest extends AbstractPackageTest {
             { before, actions, sent: this.lastSent },
             {
                 before: [],
-                actions: ['2 selected', 'Archive', 'Delete'],
+                actions: ['2 selected', 'Download', 'Archive', 'Delete'],
                 sent: {
                     command: 'archiveRecordings',
                     recordings: [
@@ -336,6 +342,107 @@ export default class FilesViewTest extends AbstractPackageTest {
             },
             'Did not archive selected recordings at once!'
         )
+    }
+
+    @test()
+    protected static async downloadsOneSelectedRecordingAsItIs() {
+        this.renderWith(this.threeRecordings)
+        this.select('b.xdf')
+
+        this.click('Download')
+        await this.replyToDownload({ contents: btoa('XDF:b') })
+
+        assert.isEqualDeep(
+            this.downloads.map(({ name, size }) => [name, size]),
+            [['b.xdf', 5]],
+            'Did not download one selected recording as it is!'
+        )
+    }
+
+    @test()
+    protected static async downloadsSeveralSelectedRecordingsAsOneZip() {
+        setNow(() => new Date(2026, 11, 27, 16, 45, 10))
+        this.renderWith(this.threeRecordings)
+        this.select('a.xdf', 'c.xdf')
+
+        this.click('Download')
+        const first = await this.replyToDownload({ contents: btoa('a') })
+        const progress = this.actions[0]
+        const numDownloadsBefore = this.downloads.length
+        const second = await this.replyToDownload({ contents: btoa('cc') })
+        const [zip] = this.downloads
+
+        assert.isEqualDeep(
+            {
+                asked: [first, second],
+                progress,
+                numDownloads: [numDownloadsBefore, this.downloads.length],
+                name: zip?.name,
+                contents: zip && (await contentsOfZip(zip)),
+                afterwards: this.actions[0],
+            },
+            {
+                asked: ['a.xdf', 'c.xdf'],
+                progress: 'Downloading 2 of 2…',
+                numDownloads: [0, 1],
+                name: 'recordings_2026-12-27_16-45-10.zip',
+                contents: { 'a.xdf': [97], 'c.xdf': [99, 99] },
+                afterwards: '2 selected',
+            },
+            'Did not download several selected recordings as one zip!'
+        )
+    }
+
+    @test()
+    protected static async zipsTheRestWhenOneFails() {
+        this.renderWith(this.threeRecordings)
+        this.select('a.xdf', 'c.xdf')
+
+        this.click('Download')
+        await this.replyToDownload({ error: 'It is gone.' })
+        await this.replyToDownload({ contents: btoa('c') })
+        const [zip] = this.downloads
+
+        assert.isEqualDeep(
+            {
+                contents: zip && (await contentsOfZip(zip)),
+                error: screen.queryByRole('alert')?.textContent,
+            },
+            {
+                contents: { 'c.xdf': [99] },
+                error: '1 of 2 could not be downloaded. It is gone.',
+            },
+            'Did not zip the rest when one failed!'
+        )
+    }
+
+    @test()
+    protected static async downloadsNoZipWhenAllFail() {
+        this.renderWith(this.threeRecordings)
+        this.select('a.xdf', 'c.xdf')
+
+        this.click('Download')
+        await this.replyToDownload({ error: 'It is gone.' })
+        await this.replyToDownload({ error: 'It is gone.' })
+
+        assert.isEqualDeep(
+            {
+                numDownloads: this.downloads.length,
+                error: screen.queryByRole('alert')?.textContent,
+            },
+            {
+                numDownloads: 0,
+                error: '2 of 2 could not be downloaded. It is gone.',
+            },
+            'Downloaded a zip although all failed!'
+        )
+    }
+
+    private static async replyToDownload(reply: object) {
+        act(() => this.socket?.open())
+        const { fileName } = this.lastSent
+        await act(async () => this.socket?.receive(reply))
+        return fileName
     }
 
     @test()
@@ -358,7 +465,7 @@ export default class FilesViewTest extends AbstractPackageTest {
             {
                 numSentUnconfirmed: 0,
                 actions: ['Move 1 recording to the Trash?', 'Delete', 'Cancel'],
-                afterCancel: ['1 selected', 'Archive', 'Delete'],
+                afterCancel: ['1 selected', 'Download', 'Archive', 'Delete'],
                 sent: {
                     command: 'deleteRecordings',
                     recordings: [
@@ -463,7 +570,7 @@ export default class FilesViewTest extends AbstractPackageTest {
 
         this.clickPlay('tilt')
         const isOpening = screen.queryByText('Opening…') !== null
-        act(() => this.socket?.receive({ contents: btoa('XDF:') }))
+        await act(async () => this.socket?.receive({ contents: btoa('XDF:') }))
         const [file] = this.played
 
         assert.isEqualDeep(
@@ -496,7 +603,7 @@ export default class FilesViewTest extends AbstractPackageTest {
         this.renderWith([this.recording({ fileName: 'tilt.xdf' })])
 
         this.clickPlay('tilt')
-        act(() => this.socket?.receive({ error: 'It is gone.' }))
+        await act(async () => this.socket?.receive({ error: 'It is gone.' }))
 
         assert.isEqualDeep(
             {

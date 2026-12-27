@@ -333,7 +333,9 @@ async function readRecording({ folder, fileName }, origin) {
     throwUnlessOnThisComputer(origin)
 
     if (orchestrator || startCancellation) {
-        throw new Error('Stop the session before playing a recording.')
+        throw new Error(
+            'Stop the session before playing or downloading recordings.'
+        )
     }
 
     return {

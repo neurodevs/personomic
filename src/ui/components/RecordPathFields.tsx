@@ -102,7 +102,7 @@ export function recordFileSuffixFor(date: Date) {
     return `_${timestampFor(date)}.xdf`
 }
 
-function timestampFor(date: Date) {
+export function timestampFor(date: Date) {
     const padded = (value: number) => String(value).padStart(2, '0')
 
     const day = [date.getFullYear(), date.getMonth() + 1, date.getDate()]

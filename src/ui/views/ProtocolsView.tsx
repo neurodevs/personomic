@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react'
 
+import { downloadThroughBrowser } from '../../functions/downloadFile'
 import displayNameOfDevice from '../../functions/displayNameOf'
 import sendToOrchestrator, {
     orchestratorUnreachableMessage,
@@ -823,17 +824,10 @@ function fileTextOf(protocol: Protocol) {
     return `${JSON.stringify(fileContentsOf(protocol), null, 4)}\n`
 }
 
-function downloadThroughBrowser(fileName: string, text: string) {
-    const url = URL.createObjectURL(
-        new Blob([text], { type: 'application/json' })
+function downloadTextThroughBrowser(fileName: string, text: string) {
+    downloadThroughBrowser(
+        new File([text], fileName, { type: 'application/json' })
     )
-    const link = document.createElement('a')
-
-    link.href = url
-    link.download = fileName
-    link.click()
-
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 export function revealProtocol(
@@ -938,7 +932,7 @@ export function displayNameOf(protocol: Protocol) {
 
 // Test doubles
 
-export let downloadFile: FileDownloader = downloadThroughBrowser
+export let downloadFile: FileDownloader = downloadTextThroughBrowser
 
 export function setDownloadFile(nextDownloadFile: FileDownloader) {
     downloadFile = nextDownloadFile

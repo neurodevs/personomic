@@ -1,11 +1,14 @@
 import React, { useEffect, useState } from 'react'
 
+import createZip from '../../functions/createZip'
+import { downloadFile } from '../../functions/downloadFile'
 import { Problem, RecordingReport } from '../../functions/reportOnRecording'
 import sendToOrchestrator, {
     orchestratorUnreachableMessage,
 } from '../../functions/sendToOrchestrator'
 import DeviceCount from '../components/DeviceCount'
 import PlaybackIcon from '../components/PlaybackIcon'
+import { now, timestampFor } from '../components/RecordPathFields'
 import { rememberedRecordDirectory } from './SessionView'
 
 const FilesView: React.FC<FilesViewProps> = ({ onPlay }) => {
@@ -18,6 +21,7 @@ const FilesView: React.FC<FilesViewProps> = ({ onPlay }) => {
         isDescending: true,
     })
     const [selectedKeys, setSelectedKeys] = useState<string[]>([])
+    const [downloadProgress, setDownloadProgress] = useState<string>()
     const [isMoving, setIsMoving] = useState(false)
 
     const listRecordings = (errorToKeep?: string) =>
@@ -65,31 +69,53 @@ const FilesView: React.FC<FilesViewProps> = ({ onPlay }) => {
         )
     }
 
-    const openRecording = (recording: ListedRecording) => {
-        const { folder, fileName } = recording
-
-        const stopOpening = (error?: string) => {
-            setError(error)
-            setOpening(undefined)
-        }
-
+    const openRecording = async (recording: ListedRecording) => {
         setError(undefined)
         setOpening(recording)
 
-        sendToOrchestrator<{ contents?: string }>(
-            { command: 'readRecording', folder, fileName },
-            {
-                onReply: ({ error, contents }) => {
-                    stopOpening(error)
+        try {
+            onPlay(await fileOf(recording))
+        } catch (err) {
+            setError((err as Error).message)
+        }
 
-                    if (contents !== undefined) {
-                        onPlay(new File([bytesFrom(contents)], fileName))
-                    }
-                },
-                onUnreachable: () =>
-                    stopOpening(orchestratorUnreachableMessage),
+        setOpening(undefined)
+    }
+
+    const downloadSelected = async () => {
+        const failures: string[] = []
+        const zip = selected.length > 1 ? createZip() : undefined
+        setError(undefined)
+
+        for (const [index, recording] of selected.entries()) {
+            setDownloadProgress(
+                `Downloading ${index + 1} of ${selected.length}…`
+            )
+
+            try {
+                const contents = await contentsOf(recording)
+
+                if (zip) {
+                    zip.add(recording.fileName, contents)
+                } else {
+                    downloadFile(new File([contents], recording.fileName))
+                }
+            } catch (err) {
+                failures.push((err as Error).message)
             }
-        )
+        }
+
+        if (zip && failures.length < selected.length) {
+            downloadFile(zip.finish(`recordings_${timestampFor(now())}.zip`))
+        }
+
+        setDownloadProgress(undefined)
+
+        if (failures.length > 0) {
+            setError(
+                `${failures.length} of ${selected.length} could not be downloaded. ${failures[0]}`
+            )
+        }
     }
 
     const sortBy = ({ name, startsDescending = false }: Column) =>
@@ -131,7 +157,11 @@ const FilesView: React.FC<FilesViewProps> = ({ onPlay }) => {
                         {selected.length > 0 && (
                             <SelectionActions
                                 numSelected={selected.length}
-                                isMoving={isMoving}
+                                downloadProgress={downloadProgress}
+                                isBusy={
+                                    isMoving || downloadProgress !== undefined
+                                }
+                                onDownload={() => void downloadSelected()}
                                 onArchive={() =>
                                     moveSelected('archiveRecordings')
                                 }
@@ -210,7 +240,7 @@ const FilesView: React.FC<FilesViewProps> = ({ onPlay }) => {
                                         toggleSelected(keyOf(recording))
                                     }
                                     isOpening={recording === opening}
-                                    onOpen={() => openRecording(recording)}
+                                    onOpen={() => void openRecording(recording)}
                                 />
                             ))}
                         </tbody>
@@ -358,7 +388,9 @@ const RecordingRow: React.FC<RecordingRowProps> = (props) => {
 
 const SelectionActions: React.FC<SelectionActionsProps> = ({
     numSelected,
-    isMoving,
+    downloadProgress,
+    isBusy,
+    onDownload,
     onArchive,
     onDelete,
 }) => {
@@ -376,7 +408,7 @@ const SelectionActions: React.FC<SelectionActionsProps> = ({
                     <button
                         type="button"
                         className="connect-devices__browse files__confirm"
-                        disabled={isMoving}
+                        disabled={isBusy}
                         onClick={onDelete}
                     >
                         Delete
@@ -384,7 +416,7 @@ const SelectionActions: React.FC<SelectionActionsProps> = ({
                     <button
                         type="button"
                         className="connect-devices__browse"
-                        disabled={isMoving}
+                        disabled={isBusy}
                         onClick={() => setIsConfirming(false)}
                     >
                         Cancel
@@ -392,12 +424,22 @@ const SelectionActions: React.FC<SelectionActionsProps> = ({
                 </>
             ) : (
                 <>
-                    <span>{numSelected} selected</span>
+                    <span role="status">
+                        {downloadProgress ?? `${numSelected} selected`}
+                    </span>
+                    <button
+                        type="button"
+                        className="connect-devices__browse"
+                        disabled={isBusy}
+                        onClick={onDownload}
+                    >
+                        Download
+                    </button>
                     <button
                         type="button"
                         className="connect-devices__browse"
                         title="Move to an Archive folder beside each recording"
-                        disabled={isMoving}
+                        disabled={isBusy}
                         onClick={onArchive}
                     >
                         Archive
@@ -405,7 +447,7 @@ const SelectionActions: React.FC<SelectionActionsProps> = ({
                     <button
                         type="button"
                         className="connect-devices__browse"
-                        disabled={isMoving}
+                        disabled={isBusy}
                         onClick={() => setIsConfirming(true)}
                     >
                         Delete
@@ -434,6 +476,26 @@ const FlagIcon: React.FC = () => (
         <path d="M5 3h15l-4 5.5 4 5.5H5z" fill="currentColor" />
     </svg>
 )
+
+async function fileOf(recording: ListedRecording) {
+    return new File([await contentsOf(recording)], recording.fileName)
+}
+
+function contentsOf({ folder, fileName }: ListedRecording) {
+    return new Promise<Uint8Array<ArrayBuffer>>((resolve, reject) =>
+        sendToOrchestrator<{ contents?: string }>(
+            { command: 'readRecording', folder, fileName },
+            {
+                onReply: ({ error, contents = '' }) =>
+                    error
+                        ? reject(new Error(error))
+                        : resolve(bytesFrom(contents)),
+                onUnreachable: () =>
+                    reject(new Error(orchestratorUnreachableMessage)),
+            }
+        )
+    )
+}
 
 function newestFirst(a: ListedRecording, b: ListedRecording) {
     return recordedAtMs(b) - recordedAtMs(a)
@@ -544,7 +606,9 @@ type MoveCommand = 'archiveRecordings' | 'deleteRecordings'
 
 interface SelectionActionsProps {
     numSelected: number
-    isMoving: boolean
+    downloadProgress?: string
+    isBusy: boolean
+    onDownload: () => void
     onArchive: () => void
     onDelete: () => void
 }
