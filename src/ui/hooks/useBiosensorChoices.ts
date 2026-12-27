@@ -182,6 +182,16 @@ export default function useBiosensorChoices(options: BiosensorChoicesOptions) {
             .filter(([, ofName]) => ofName !== undefined)
     )
 
+    const takenIdentifiers = Object.fromEntries(
+        deviceKeys.map((key, index) => [
+            key,
+            devices
+                .filter((_, otherIndex) => otherIndex !== index)
+                .map(({ identifier }) => identifier.trim())
+                .filter((identifier) => identifier !== ''),
+        ])
+    )
+
     const deviceRequests = devices.map(
         ({ name, nickname, disabledStreams, exgType }, index) => ({
             deviceName: name,
@@ -230,6 +240,7 @@ export default function useBiosensorChoices(options: BiosensorChoicesOptions) {
         identifiers,
         scanningDeviceNames,
         scannedIdentifiers,
+        takenIdentifiers,
         deviceRequests,
         rememberedIdentifiers,
         rememberIdentifiersOf,

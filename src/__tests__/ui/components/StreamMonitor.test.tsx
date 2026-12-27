@@ -2211,6 +2211,21 @@ export default class StreamMonitorTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async leavesOutIdentifiersTakenByOtherDevices() {
+        await this.mountWithScannedIdentifiers({
+            takenIdentifiers: { [this.deviceName]: ['scanned-uuid'] },
+        })
+
+        fireEvent.focus(this.identifierInput!)
+
+        assert.isEqualDeep(
+            this.offeredIdentifiers,
+            [this.remembered[1], this.remembered[0], this.remembered[1]],
+            'Offered an identifier another device has!'
+        )
+    }
+
+    @test()
     protected static async tagsEachScannedIdentifierWithWhereItWasFound() {
         await this.mountWithScannedIdentifiers()
 
@@ -2491,6 +2506,63 @@ export default class StreamMonitorTest extends AbstractPackageTest {
             { offeredToFirst, offeredToSecond: this.offeredIdentifiers },
             { offeredToFirst: [], offeredToSecond: this.remembered },
             'Did not show remembered identifiers only for their own device!'
+        )
+    }
+
+    @test()
+    protected static async offersAutoDetectedMuseTheMemoryOfEveryMuse() {
+        await this.mountAutoDetectedMuseWithMemories()
+
+        fireEvent.focus(this.identifierInput!)
+
+        assert.isEqualDeep(
+            {
+                offered: this.offeredIdentifiers,
+                sources: this.offeredSources,
+            },
+            {
+                offered: ['auto-uuid', 'athena-uuid', 'muse-2-uuid'],
+                sources: [
+                    'Memory · Muse (auto-detect, slower)',
+                    'Memory · Muse S Athena',
+                    'Memory · Muse 2',
+                ],
+            },
+            'Did not offer an auto-detected Muse the memory of every Muse!'
+        )
+    }
+
+    @test()
+    protected static async offersOtherMusesOnlyTheirOwnMemory() {
+        this.setFakeStreamPlot()
+        await this.mount(['Muse 2'], {
+            rememberedIdentifiers: this.museMemories,
+        })
+
+        fireEvent.focus(this.identifierInput!)
+
+        assert.isEqualDeep(
+            this.offeredIdentifiers,
+            ['muse-2-uuid', 'auto-uuid'],
+            'Offered a Muse the memory of another Muse!'
+        )
+    }
+
+    @test()
+    protected static async forgetsFromTheMemoryOfTheMuseThatHadIt() {
+        const forgotten: [string, string][] = []
+        await this.mountAutoDetectedMuseWithMemories({
+            onForgetIdentifier: (name, identifier) =>
+                forgotten.push([name, identifier]),
+        })
+
+        fireEvent.focus(this.identifierInput!)
+        fireEvent.click(this.forgetButtonFor('athena-uuid')!)
+
+        assert.isEqualDeep(
+            forgotten,
+            [['Muse S Athena', 'athena-uuid']],
+            'Did not forget from the memory of the Muse that had it!'
         )
     }
 
@@ -5114,6 +5186,23 @@ export default class StreamMonitorTest extends AbstractPackageTest {
         this.setFakeStreamPlot()
         return await this.mount([this.deviceName], {
             rememberedIdentifiers: { [this.deviceName]: this.remembered },
+            ...props,
+        })
+    }
+
+    private static readonly museMemories = {
+        'Muse 2': ['muse-2-uuid', 'auto-uuid'],
+        'OpenBCI Cyton': ['DQ0081'],
+        'Muse (auto-detect, slower)': ['auto-uuid'],
+        'Muse S Athena': ['athena-uuid'],
+    }
+
+    private static async mountAutoDetectedMuseWithMemories(
+        props: Partial<StreamMonitorProps> = {}
+    ) {
+        this.setFakeStreamPlot()
+        await this.mount(['Muse (auto-detect, slower)'], {
+            rememberedIdentifiers: this.museMemories,
             ...props,
         })
     }

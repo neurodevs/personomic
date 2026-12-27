@@ -3,7 +3,8 @@ import React, { useCallback, useRef, useState } from 'react'
 import type { CytonExgType } from '@neurodevs/node-biosensors'
 
 import displayNameOf from '../../functions/displayNameOf'
-import { anyMuseName } from '../hooks/useBiosensorChoices'
+import familyOf from '../../functions/familyOf'
+import { anyMuseName, biosensorNames } from '../hooks/useBiosensorChoices'
 import CollapseToggle, {
     Toggle,
     useOwnToggleUnlessGiven,
@@ -11,6 +12,7 @@ import CollapseToggle, {
 import type { BiosignalDevice, DeviceStatus } from './StreamMonitor'
 import IdentifierInput, {
     DeviceIdentifier,
+    RememberedIdentifier,
     ScannedIdentifier,
 } from './IdentifierInput'
 
@@ -22,6 +24,7 @@ const DevicePanel: React.FC<DevicePanelProps> = ({
     identifier,
     rememberedIdentifiers,
     scannedIdentifiers,
+    takenIdentifiers,
     isScanning = false,
     onForgetIdentifier,
     onIdentifierChange,
@@ -186,10 +189,13 @@ const DevicePanel: React.FC<DevicePanelProps> = ({
                 {identifier && isIdentifierShown && (
                     <IdentifierInput
                         deviceLabel={device.label}
-                        deviceName={device.name}
                         identifier={identifier}
-                        remembered={rememberedIdentifiers}
+                        remembered={rememberedFor(
+                            device.name,
+                            rememberedIdentifiers
+                        )}
                         scanned={scannedIdentifiers}
+                        taken={takenIdentifiers}
                         isScanning={isScanning}
                         onChange={
                             onIdentifierChange &&
@@ -197,7 +203,8 @@ const DevicePanel: React.FC<DevicePanelProps> = ({
                         }
                         onForget={
                             onForgetIdentifier &&
-                            ((value) => onForgetIdentifier(device.name, value))
+                            ((value, deviceName) =>
+                                onForgetIdentifier(deviceName, value))
                         }
                     />
                 )}
@@ -311,6 +318,34 @@ const streamTogglesByDevice: Record<string, StreamToggle[]> = {
     ],
 }
 
+function rememberedFor(
+    deviceName: string,
+    rememberedIdentifiers: Readonly<Record<string, readonly string[]>> = {}
+): RememberedIdentifier[] {
+    const deviceNames =
+        deviceName === anyMuseName
+            ? [
+                  anyMuseName,
+                  ...biosensorNames.filter(
+                      (name) =>
+                          name !== anyMuseName && familyOf(name) === 'Muse'
+                  ),
+              ]
+            : [deviceName]
+
+    const remembered: RememberedIdentifier[] = []
+
+    for (const name of deviceNames) {
+        for (const value of rememberedIdentifiers[name] ?? []) {
+            if (!remembered.some((other) => other.value === value)) {
+                remembered.push({ value, deviceName: name })
+            }
+        }
+    }
+
+    return remembered
+}
+
 function streamTogglesOf(deviceName: string) {
     return deviceName === anyMuseName
         ? museStreamToggles
@@ -337,8 +372,9 @@ export interface DevicePanelProps {
     isStatusShown?: boolean
     onRemove?: (name: string) => void
     identifier?: DeviceIdentifier
-    rememberedIdentifiers?: readonly string[]
+    rememberedIdentifiers?: Readonly<Record<string, readonly string[]>>
     scannedIdentifiers?: readonly ScannedIdentifier[]
+    takenIdentifiers?: readonly string[]
     isScanning?: boolean
     onForgetIdentifier?: (name: string, identifier: string) => void
     onIdentifierChange?: (name: string, value: string) => void

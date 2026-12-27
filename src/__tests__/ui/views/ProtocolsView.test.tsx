@@ -1039,6 +1039,38 @@ export default class ProtocolsViewTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async leavesOutIdentifiersTakenByOtherBiosensors() {
+        localStorage.setItem(
+            'personomic.rememberedIdentifiers',
+            JSON.stringify({ 'OpenBCI Cyton': ['DQ0081', 'DQ0082'] })
+        )
+        this.answerListing()
+        this.clickNewProtocol()
+        this.addBiosensor('OpenBCI Cyton')
+        this.addBiosensor('OpenBCI Cyton')
+
+        fireEvent.change(
+            screen.getByLabelText('OpenBCI Cyton #1 Serial number (required)'),
+            { target: { value: 'DQ0081' } }
+        )
+        fireEvent.focus(
+            screen.getByLabelText('OpenBCI Cyton #2 Serial number (required)')
+        )
+
+        assert.isEqualDeep(
+            within(
+                screen.getByRole('listbox', {
+                    name: 'Previous OpenBCI Cyton #2 Serial number values',
+                })
+            )
+                .queryAllByRole('option')
+                .map((option) => option.textContent),
+            ['DQ0082'],
+            'Offered an identifier another biosensor has!'
+        )
+    }
+
+    @test()
     protected static async scansForIdentifiersOfBiosensorsWithoutOne() {
         const scannedFor: string[][] = []
         setIdentifierScanner((deviceNames) => {

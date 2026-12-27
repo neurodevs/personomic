@@ -228,7 +228,12 @@ export default class IdentifierInputTest extends AbstractPackageTest {
             <IdentifierInput
                 deviceLabel="Zephyr BioHarness 3"
                 identifier={{ label: 'Address', value: '' }}
-                remembered={['FA:EE:AD:DE:AE:CA']}
+                remembered={[
+                    {
+                        value: 'FA:EE:AD:DE:AE:CA',
+                        deviceName: 'Zephyr BioHarness 3',
+                    },
+                ]}
                 onChange={() => {}}
                 onForget={() => {}}
             />
@@ -292,6 +297,90 @@ export default class IdentifierInputTest extends AbstractPackageTest {
         )
     }
 
+    @test()
+    protected static async leavesOutScannedValuesTakenByOtherDevices() {
+        this.renderOffering({
+            scanned: [
+                { value: 'muse-a', source: 'Muse' },
+                { value: 'muse-b', source: 'Muse' },
+            ],
+            taken: ['muse-a'],
+        })
+
+        assert.isEqualDeep(
+            this.offeredValues,
+            ['muse-b'],
+            'Offered a scanned value another device has!'
+        )
+    }
+
+    @test()
+    protected static async leavesOutRememberedValuesTakenByOtherDevices() {
+        this.renderOffering({
+            remembered: [
+                { value: 'muse-a', deviceName: 'Muse S Gen 2' },
+                { value: 'muse-b', deviceName: 'Muse S Gen 2' },
+            ],
+            taken: ['muse-b'],
+        })
+
+        assert.isEqualDeep(
+            this.offeredValues,
+            ['muse-a'],
+            'Offered a remembered value another device has!'
+        )
+    }
+
+    @test()
+    protected static async leavesOutTakenValuesHoweverTheyAreWritten() {
+        render(
+            <IdentifierInput
+                deviceLabel="Zephyr BioHarness 3"
+                identifier={{ label: 'Address', value: '' }}
+                scanned={[{ value: 'aa-bb-cc-dd-ee-ff', source: 'Bluetooth' }]}
+                remembered={[
+                    {
+                        value: 'AABBCCDDEEFF',
+                        deviceName: 'Zephyr BioHarness 3',
+                    },
+                ]}
+                taken={[' AA:BB:CC:DD:EE:FF ']}
+                onChange={() => {}}
+            />
+        )
+
+        fireEvent.focus(this.field)
+
+        assert.isEqualDeep(
+            this.offeredValues,
+            [],
+            'Offered a taken value written another way!'
+        )
+    }
+
+    private static renderOffering(options: {
+        scanned?: { value: string; source: string }[]
+        remembered?: { value: string; deviceName: string }[]
+        taken: string[]
+    }) {
+        render(
+            <IdentifierInput
+                deviceLabel="Muse S Gen 2"
+                identifier={{ label: 'UUID', value: '' }}
+                onChange={() => {}}
+                {...options}
+            />
+        )
+
+        fireEvent.focus(this.field)
+    }
+
+    private static get offeredValues() {
+        return screen
+            .queryAllByRole('option')
+            .map((option) => option.textContent)
+    }
+
     private static typeAddress(typed: string) {
         const changes: string[] = []
         render(
@@ -313,7 +402,9 @@ export default class IdentifierInputTest extends AbstractPackageTest {
             <IdentifierInput
                 deviceLabel="Muse S Gen 2"
                 identifier={{ label: 'UUID', value: '' }}
-                remembered={['muse-uuid']}
+                remembered={[
+                    { value: 'muse-uuid', deviceName: 'Muse S Gen 2' },
+                ]}
                 onChange={(value) => changes.push(value)}
                 onForget={() => {}}
             />

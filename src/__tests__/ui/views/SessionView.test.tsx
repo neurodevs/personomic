@@ -239,6 +239,25 @@ export default class SessionViewTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async tellsMonitorWhichIdentifiersOtherDevicesHave() {
+        this.renderWithTwoMuses()
+        this.addBiosensor('Muse 2')
+
+        this.typeIdentifier('Muse S Gen 2', 'muse-a')
+        this.typeIdentifier('Muse 2', ' muse-b ')
+
+        assert.isEqualDeep(
+            lastStreamMonitorProps?.takenIdentifiers,
+            {
+                'Muse S Gen 2': ['muse-b'],
+                'Muse S Gen 2 #2': ['muse-a', 'muse-b'],
+                'Muse 2': ['muse-a'],
+            },
+            'Did not tell monitor which identifiers other devices have!'
+        )
+    }
+
+    @test()
     protected static async stopsScanningOnceConnecting() {
         this.renderWithMuse()
 

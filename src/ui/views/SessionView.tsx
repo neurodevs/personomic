@@ -229,6 +229,7 @@ const SessionView: React.FC<SessionViewProps> = (props: SessionViewProps) => {
         identifiers,
         scanningDeviceNames,
         scannedIdentifiers,
+        takenIdentifiers,
         deviceRequests,
         rememberedIdentifiers,
         rememberIdentifiersOf,
@@ -797,6 +798,7 @@ const SessionView: React.FC<SessionViewProps> = (props: SessionViewProps) => {
                             onIdentifierReported={rememberReportedIdentifier}
                             rememberedIdentifiers={rememberedIdentifiers}
                             scannedIdentifiers={scannedIdentifiers}
+                            takenIdentifiers={takenIdentifiers}
                             scanningDeviceNames={scanningDeviceNames}
                             onForgetIdentifier={
                                 isLocked ? undefined : forgetIdentifier

@@ -501,6 +501,7 @@ const ProtocolBiosensors: React.FC<ProtocolBiosensorsProps> = ({
         identifiers,
         scanningDeviceNames,
         scannedIdentifiers,
+        takenIdentifiers,
         rememberedIdentifiers,
         forgetIdentifier,
     } = useBiosensorChoices({
@@ -548,11 +549,12 @@ const ProtocolBiosensors: React.FC<ProtocolBiosensorsProps> = ({
                                     onMove={moveDevice}
                                     identifier={identifiers[key]}
                                     rememberedIdentifiers={
-                                        rememberedIdentifiers[name]
+                                        rememberedIdentifiers
                                     }
                                     scannedIdentifiers={
                                         scannedIdentifiers[name]
                                     }
+                                    takenIdentifiers={takenIdentifiers[key]}
                                     isScanning={scanningDeviceNames.includes(
                                         name
                                     )}

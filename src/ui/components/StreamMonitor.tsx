@@ -61,6 +61,7 @@ export interface StreamMonitorProps {
     onIdentifierReported?: (key: string, identifier: string) => void
     rememberedIdentifiers?: Record<string, readonly string[]>
     scannedIdentifiers?: Record<string, readonly ScannedIdentifier[]>
+    takenIdentifiers?: Record<string, readonly string[]>
     scanningDeviceNames?: readonly string[]
     onForgetIdentifier?: (name: string, identifier: string) => void
     onIdentifierChange?: (name: string, value: string) => void
@@ -103,6 +104,7 @@ const StreamMonitor: React.FC<StreamMonitorProps> = (
         onIdentifierReported,
         rememberedIdentifiers = {},
         scannedIdentifiers = {},
+        takenIdentifiers = {},
         scanningDeviceNames = [],
         onForgetIdentifier,
         onIdentifierChange,
@@ -810,10 +812,9 @@ const StreamMonitor: React.FC<StreamMonitorProps> = (
                             liveIdentifiers[device.key] ??
                                 reportedIdentifiers[device.key]
                         )}
-                        rememberedIdentifiers={
-                            rememberedIdentifiers[device.name]
-                        }
+                        rememberedIdentifiers={rememberedIdentifiers}
                         scannedIdentifiers={scannedIdentifiers[device.name]}
+                        takenIdentifiers={takenIdentifiers[device.key]}
                         isScanning={scanningDeviceNames.includes(device.name)}
                         onForgetIdentifier={onForgetIdentifier}
                         onIdentifierChange={onIdentifierChange}

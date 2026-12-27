@@ -4,10 +4,10 @@ import displayNameOf from '../../functions/displayNameOf'
 
 const IdentifierInput: React.FC<IdentifierInputProps> = ({
     deviceLabel,
-    deviceName = deviceLabel,
     identifier,
     remembered = [],
     scanned = [],
+    taken = [],
     isScanning = false,
     onChange,
     onForget,
@@ -18,7 +18,7 @@ const IdentifierInput: React.FC<IdentifierInputProps> = ({
     const isLocked = onChange === undefined
     const shownLabel = `${identifier.label} ${identifier.isRequired ? '(required)' : '(optional)'}`
 
-    const offered = offeredFrom(scanned, remembered, deviceName)
+    const offered = offeredFrom(scanned, remembered, taken)
 
     const change = (value: string) =>
         onChange?.(formattedFor(identifier, value))
@@ -76,7 +76,7 @@ const IdentifierInput: React.FC<IdentifierInputProps> = ({
                     role="listbox"
                     aria-label={`Previous ${deviceLabel} ${identifier.label} values`}
                 >
-                    {offered.map(({ value, tag, isRemembered }) => (
+                    {offered.map(({ value, tag, rememberedBy }) => (
                         <li
                             key={`${tag}/${value}`}
                             role="none"
@@ -98,7 +98,7 @@ const IdentifierInput: React.FC<IdentifierInputProps> = ({
                             <span className="stream-monitor__device-identifier-source">
                                 {tag}
                             </span>
-                            {onForget && isRemembered && (
+                            {onForget && rememberedBy !== undefined && (
                                 <button
                                     type="button"
                                     className="stream-monitor__device-identifier-forget"
@@ -106,7 +106,7 @@ const IdentifierInput: React.FC<IdentifierInputProps> = ({
                                     title={`Forget ${value}`}
                                     onClick={(event) => {
                                         event.stopPropagation()
-                                        onForget(value)
+                                        onForget(value, rememberedBy)
                                     }}
                                 >
                                     ×
@@ -132,30 +132,43 @@ export default IdentifierInput
 
 function offeredFrom(
     scanned: readonly ScannedIdentifier[],
-    remembered: readonly string[],
-    deviceName: string
+    remembered: readonly RememberedIdentifier[],
+    taken: readonly string[]
 ): OfferedIdentifier[] {
     const offered: OfferedIdentifier[] = []
+    const takenSet = new Set(taken.map(comparableIdentifier))
+    const isTaken = (value: string) => takenSet.has(comparableIdentifier(value))
 
     for (const { value, source } of scanned) {
+        if (isTaken(value)) {
+            continue
+        }
+
         if (!offered.some((other) => other.value === value)) {
             offered.push({
                 value,
                 tag: `Scanned · ${source}`,
-                isRemembered: false,
             })
         }
     }
 
-    for (const value of remembered) {
+    for (const { value, deviceName } of remembered) {
+        if (isTaken(value)) {
+            continue
+        }
+
         offered.push({
             value,
             tag: `Memory · ${displayNameOf(deviceName)}`,
-            isRemembered: true,
+            rememberedBy: deviceName,
         })
     }
 
     return offered
+}
+
+function comparableIdentifier(identifier: string) {
+    return identifier.toUpperCase().replace(/[^0-9A-Z]/g, '')
 }
 
 function formattedFor(identifier: DeviceIdentifier, value: string) {
@@ -190,19 +203,24 @@ function keepInputFocused(event: React.MouseEvent) {
 
 interface IdentifierInputProps {
     deviceLabel: string
-    deviceName?: string
     identifier: DeviceIdentifier
-    remembered?: readonly string[]
+    remembered?: readonly RememberedIdentifier[]
     scanned?: readonly ScannedIdentifier[]
+    taken?: readonly string[]
     isScanning?: boolean
     onChange?: (value: string) => void
-    onForget?: (value: string) => void
+    onForget?: (value: string, deviceName: string) => void
 }
 
 interface OfferedIdentifier {
     value: string
     tag: string
-    isRemembered: boolean
+    rememberedBy?: string
+}
+
+export interface RememberedIdentifier {
+    value: string
+    deviceName: string
 }
 
 export interface ScannedIdentifier {
