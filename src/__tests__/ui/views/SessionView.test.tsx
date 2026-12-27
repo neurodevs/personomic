@@ -47,6 +47,7 @@ import AbstractPackageTest from '../../AbstractPackageTest'
 
 export default class SessionViewTest extends AbstractPackageTest {
     private static element: React.ReactElement
+    private static elapsedMs = 0
     private static secondCallbacks: Set<() => void>
     private static scans: FakeScan[]
     private static scanAgainCalls: { callback: () => void; ms: number }[]
@@ -1860,21 +1861,31 @@ export default class SessionViewTest extends AbstractPackageTest {
 
     @test()
     protected static async showsWhereRecordingWasSavedFor30Seconds() {
+        this.elapsedMs = 0
+        setClock(() => this.elapsedMs)
         this.stopWithSavedRecording()
         this.finishEnding()
 
+        this.passSeconds(29)
         const whileShown = this.isRecordingShownFor('/data/a.xdf')
-        const { delaysMs } = FakeRetryTimer
-        act(() => FakeRetryTimer.runPending())
+        this.passSeconds(1)
 
         assert.isEqualDeep(
-            {
-                whileShown,
-                delayMs: delaysMs.at(-1),
-                afterwards: this.isRecordingShownFor('/data/a.xdf'),
-            },
-            { whileShown: true, delayMs: 30_000, afterwards: false },
+            [whileShown, this.isRecordingShownFor('/data/a.xdf')],
+            [true, false],
             'Did not show where recording was saved for 30 seconds!'
+        )
+    }
+
+    @test()
+    protected static async hidesSavedRecordingOnDismiss() {
+        this.stopWithSavedRecording()
+
+        fireEvent.click(screen.getByRole('button', { name: 'Hide saved path' }))
+
+        assert.isFalse(
+            this.isRecordingShownFor('/data/a.xdf'),
+            'Did not hide saved recording on dismiss!'
         )
     }
 
@@ -1932,6 +1943,13 @@ export default class SessionViewTest extends AbstractPackageTest {
         act(() =>
             this.orchestratorSocket.receive({ savedRecordPath: '/data/a.xdf' })
         )
+    }
+
+    private static passSeconds(seconds: number) {
+        for (let i = 0; i < seconds; i++) {
+            this.elapsedMs += 1000
+            act(() => this.secondCallbacks.forEach((callback) => callback()))
+        }
     }
 
     private static finishEnding() {

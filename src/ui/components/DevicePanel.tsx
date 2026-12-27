@@ -500,7 +500,7 @@ const ChevronIcon: React.FC = () => (
     </HeaderIcon>
 )
 
-const RemoveIcon: React.FC = () => (
+export const RemoveIcon: React.FC = () => (
     <HeaderIcon size={15}>
         <path d="M6 6l12 12M18 6L6 18" />
     </HeaderIcon>

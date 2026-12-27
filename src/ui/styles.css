@@ -1867,6 +1867,20 @@ input.event-markers__name,
   outline: none;
 }
 
+.saved-recording {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-height: 27px;
+}
+
+.saved-recording__countdown {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
 .connect-devices__recording-path {
   padding: 0;
   border: none;

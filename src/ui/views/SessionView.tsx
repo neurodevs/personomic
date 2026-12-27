@@ -23,6 +23,7 @@ import ProtocolPhases, { Phase } from '../components/ProtocolPhases'
 import RecordXdfControls, {
     RecordXdfControlsProps,
 } from '../components/RecordXdfControls'
+import SavedRecording from '../components/SavedRecording'
 import StreamMonitor, {
     PlaybackProgress,
     PlaybackSeek,
@@ -82,7 +83,6 @@ const intermittentWindowSeconds = 120
 
 // As long as the fade in styles.css.
 const endingMs = 400
-const savedRecordPathShownMs = 30_000
 
 const windowSecondsByDevice: Record<string, number> = {
     'Govee Thermohygrometer H5074': intermittentWindowSeconds,
@@ -233,18 +233,6 @@ const SessionView: React.FC<SessionViewProps> = (props: SessionViewProps) => {
         const id = retryTimer.set(finishEnding, endingMs)
         return () => retryTimer.clear(id)
     }, [isEnding])
-
-    useEffect(() => {
-        if (!savedRecordPath) {
-            return undefined
-        }
-
-        const id = retryTimer.set(
-            () => setSavedRecordPath(undefined),
-            savedRecordPathShownMs
-        )
-        return () => retryTimer.clear(id)
-    }, [savedRecordPath])
 
     const {
         deviceNames,
@@ -789,18 +777,14 @@ const SessionView: React.FC<SessionViewProps> = (props: SessionViewProps) => {
                         {stopProgress}
                     </span>
                 )}
-                {savedRecordPath && !isLocked && (
-                    <span className="connect-devices__recording" role="status">
-                        Saved to{' '}
-                        <button
-                            type="button"
-                            className="connect-devices__recording-path"
-                            title="Show in Finder"
-                            onClick={revealRecording}
-                        >
-                            {savedRecordPath}
-                        </button>
-                    </span>
+                {savedRecordPath && (
+                    <SavedRecording
+                        key={savedRecordPath}
+                        path={savedRecordPath}
+                        isShown={!isLocked}
+                        onReveal={revealRecording}
+                        onHide={() => setSavedRecordPath(undefined)}
+                    />
                 )}
                 {sessionError && (
                     <span className="connect-devices__error" role="alert">
