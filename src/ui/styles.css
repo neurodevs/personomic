@@ -3393,16 +3393,22 @@ input.event-markers__name,
 }
 
 .files__summary,
-.files__hide-empty {
+.files__empty-option {
   color: var(--text-muted);
   font-size: 12px;
 }
 
-.files__hide-empty {
+.files__empty-options {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-left: auto;
+}
+
+.files__empty-option {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-left: auto;
   cursor: pointer;
 }
 

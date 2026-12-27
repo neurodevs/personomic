@@ -536,6 +536,104 @@ export default class FilesViewTest extends AbstractPackageTest {
         )
     }
 
+    @test()
+    protected static async selectsOnlyEmptyRecordings() {
+        this.renderWith(this.twoEmptyAmongFour)
+        this.select('a.xdf')
+
+        this.toggleSelectEmpty()
+
+        assert.isEqualDeep(
+            this.selectedNames,
+            ['Select b.xdf', 'Select d.xdf'],
+            'Did not select only the empty recordings!'
+        )
+    }
+
+    @test()
+    protected static async showsHiddenEmptyRecordingsWhenSelectingThem() {
+        this.renderWith(this.twoEmptyAmongFour)
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Hide empty' }))
+
+        this.toggleSelectEmpty()
+
+        assert.isEqualDeep(
+            { names: this.names, selected: this.selectedNames },
+            {
+                names: ['a', 'b', 'c', 'd'],
+                selected: ['Select b.xdf', 'Select d.xdf'],
+            },
+            'Did not show hidden empty recordings when selecting them!'
+        )
+    }
+
+    @test()
+    protected static async offersToSelectEmptyOnlyWhenThereAreSome() {
+        const [a, b] = this.twoEmptyAmongFour
+        this.renderWith([a, { ...b, isBeingRecorded: true }])
+
+        assert.isNull(
+            screen.queryByRole('checkbox', { name: 'Select empty' }),
+            'Offered to select empty recordings without any!'
+        )
+    }
+
+    @test()
+    protected static async deselectsOnlyEmptyRecordingsWhenUnchecked() {
+        this.renderWith(this.twoEmptyAmongFour)
+        const before = this.selectEmpty.checked
+
+        this.select('all')
+        const withAll = this.selectEmpty.checked
+        this.toggleSelectEmpty()
+
+        assert.isEqualDeep(
+            {
+                before,
+                withAll,
+                after: this.selectEmpty.checked,
+                selected: this.selectedNames,
+            },
+            {
+                before: false,
+                withAll: true,
+                after: false,
+                selected: ['Select a.xdf', 'Select c.xdf'],
+            },
+            'Did not deselect only the empty recordings!'
+        )
+    }
+
+    private static toggleSelectEmpty() {
+        fireEvent.click(this.selectEmpty)
+    }
+
+    private static get selectEmpty() {
+        return screen.getByRole<HTMLInputElement>('checkbox', {
+            name: 'Select empty',
+        })
+    }
+
+    private static get twoEmptyAmongFour() {
+        const report = this.report({
+            problems: [{ flag: 'Empty', detail: 'No data recorded.' }],
+        })
+
+        return [
+            this.recording({ fileName: 'a.xdf' }),
+            this.recording({ fileName: 'b.xdf', report }),
+            this.recording({ fileName: 'c.xdf' }),
+            this.recording({ fileName: 'd.xdf', report }),
+        ]
+    }
+
+    private static get selectedNames() {
+        return screen
+            .getAllByRole<HTMLInputElement>('checkbox', { name: /xdf/ })
+            .filter(({ checked }) => checked)
+            .map((checkbox) => checkbox.getAttribute('aria-label'))
+    }
+
     private static get threeRecordings() {
         return ['a.xdf', 'b.xdf', 'c.xdf'].map((fileName) =>
             this.recording({ fileName })

@@ -132,11 +132,30 @@ const FilesView: React.FC<FilesViewProps> = ({ onPlay }) => {
         .sort(newestFirst)
         .sort(orderBy(sorting))
     const selectable = shown.filter(({ isBeingRecorded }) => !isBeingRecorded)
+    const selectableEmpty = (recordings ?? []).filter(
+        (recording) => isEmpty(recording) && !recording.isBeingRecorded
+    )
     const selected = selectable.filter((recording) =>
         selectedKeys.includes(keyOf(recording))
     )
     const areAllSelected =
         selectable.length > 0 && selected.length === selectable.length
+
+    const areAllEmptySelected = selectableEmpty.every((recording) =>
+        selected.includes(recording)
+    )
+
+    const selectOnlyEmpty = () => {
+        setIsEmptyHidden(false)
+        setSelectedKeys(selectableEmpty.map(keyOf))
+    }
+
+    const deselectEmpty = () => {
+        const emptyKeys = selectableEmpty.map(keyOf)
+        setSelectedKeys((previous) =>
+            previous.filter((key) => !emptyKeys.includes(key))
+        )
+    }
 
     const toggleSelected = (key: string) =>
         setSelectedKeys((previous) =>
@@ -170,16 +189,32 @@ const FilesView: React.FC<FilesViewProps> = ({ onPlay }) => {
                                 }
                             />
                         )}
-                        <label className="files__hide-empty">
-                            <input
-                                type="checkbox"
-                                checked={isEmptyHidden}
-                                onChange={({ target }) =>
-                                    setIsEmptyHidden(target.checked)
-                                }
-                            />
-                            Hide empty
-                        </label>
+                        <div className="files__empty-options">
+                            {selectableEmpty.length > 0 && (
+                                <label className="files__empty-option">
+                                    <input
+                                        type="checkbox"
+                                        checked={areAllEmptySelected}
+                                        onChange={
+                                            areAllEmptySelected
+                                                ? deselectEmpty
+                                                : selectOnlyEmpty
+                                        }
+                                    />
+                                    Select empty
+                                </label>
+                            )}
+                            <label className="files__empty-option">
+                                <input
+                                    type="checkbox"
+                                    checked={isEmptyHidden}
+                                    onChange={({ target }) =>
+                                        setIsEmptyHidden(target.checked)
+                                    }
+                                />
+                                Hide empty
+                            </label>
+                        </div>
                     </>
                 )}
             </header>
