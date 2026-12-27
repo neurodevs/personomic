@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import {
     mkdir,
+    open,
     readdir,
     readFile,
     rename,
@@ -23,11 +24,14 @@ import {
 } from '@neurodevs/node-biosensors'
 import { WebSocket, WebSocketServer } from 'ws'
 
+import followRecordedStreams from '../src/functions/followRecordedStreams.ts'
+
 const COMMAND_PORT = 8763
 const DEVICE_STATUS_PORT = 8764
 const WEB_SOCKET_PORT_START = 8766
 const GATEWAY_STATUS_PORT = WEB_SOCKET_PORT_START - 1
 const GATEWAY_STATUS_RETRY_MS = 250
+const RECORDING_CHECK_MS = 1000
 const NO_DEVICES_STATUS = JSON.stringify({ devices: [] })
 
 const IDENTIFIER_OPTION_BY_DEVICE = {
@@ -539,6 +543,10 @@ async function startUnlessCancelled(request, xdfRecordPath, cancellation) {
         await stopConnectedAfterCancel(starting)
     }
 
+    if (xdfRecordPath) {
+        startCheckingRecording(xdfRecordPath)
+    }
+
     console.log(
         `Streaming from ws://localhost:${WEB_SOCKET_PORT_START}, device status on ws://localhost:${DEVICE_STATUS_PORT}`
     )
@@ -586,6 +594,7 @@ async function stop() {
     const stopping = orchestrator?.stop()
     orchestrator = undefined
     sessionRequest = undefined
+    stopCheckingRecording()
 
     if (!stopping || (await finishesInTime(stopping))) {
         forgetGatewayStatus()
@@ -731,11 +740,16 @@ server.on('connection', (client) => {
 // device status socket must find this port open even between sessions.
 const deviceStatusServer = new WebSocketServer({ port: DEVICE_STATUS_PORT })
 let latestDeviceStatus = NO_DEVICES_STATUS
+let latestGatewayStatus = NO_DEVICES_STATUS
+let recordingCheck
 let gatewayStatusSocket
 
 deviceStatusServer.on('connection', (client) => client.send(latestDeviceStatus))
 
-function relayDeviceStatus(payload) {
+function relayDeviceStatus(gatewayStatus) {
+    latestGatewayStatus = gatewayStatus
+
+    const payload = withRecordedStreams(gatewayStatus)
     latestDeviceStatus = payload
 
     for (const client of deviceStatusServer.clients) {
@@ -743,6 +757,79 @@ function relayDeviceStatus(payload) {
             client.send(payload)
         }
     }
+}
+
+function withRecordedStreams(gatewayStatus) {
+    if (!recordingCheck) {
+        return gatewayStatus
+    }
+
+    const { devices, ...rest } = JSON.parse(gatewayStatus)
+
+    return JSON.stringify({
+        ...rest,
+        devices: devices.map((device) => ({
+            ...device,
+            streams: device.streams.map((stream) => ({
+                ...stream,
+                isBeingRecorded: recordingCheck.recorded.isBeingRecorded(
+                    stream,
+                    performance.now()
+                ),
+            })),
+        })),
+    })
+}
+
+function startCheckingRecording(filePath) {
+    const check = { recorded: followRecordedStreams(), numBytesRead: 0 }
+    recordingCheck = check
+
+    const checkRepeatedly = async () => {
+        while (recordingCheck === check) {
+            try {
+                await readNewBytesOf(filePath, check)
+            } catch (err) {
+                console.error(`Could not check ${filePath}: ${err.message}`)
+            }
+
+            if (
+                recordingCheck === check &&
+                withRecordedStreams(latestGatewayStatus) !== latestDeviceStatus
+            ) {
+                relayDeviceStatus(latestGatewayStatus)
+            }
+
+            await delay(RECORDING_CHECK_MS, undefined, { ref: false })
+        }
+    }
+
+    void checkRepeatedly()
+}
+
+async function readNewBytesOf(filePath, check) {
+    if (!existsSync(filePath)) {
+        return
+    }
+
+    const file = await open(filePath)
+
+    try {
+        const { size } = await file.stat()
+        const { bytesRead, buffer } = await file.read({
+            buffer: Buffer.alloc(size - check.numBytesRead),
+            position: check.numBytesRead,
+        })
+
+        check.numBytesRead += bytesRead
+        check.recorded.read(buffer.subarray(0, bytesRead), performance.now())
+    } finally {
+        await file.close()
+    }
+}
+
+function stopCheckingRecording() {
+    recordingCheck = undefined
 }
 
 function followGatewayStatus() {

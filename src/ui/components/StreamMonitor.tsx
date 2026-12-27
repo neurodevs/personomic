@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 
+import { maxMsUntilSaved } from '../../functions/followRecordedStreams'
 import {
     DescElement,
     RecordedStream,
@@ -10,6 +11,7 @@ import ContactCheck, { ContactReading, contactReadingsOf } from './ContactCheck'
 import DevicePanel from './DevicePanel'
 import ExpandControls, { useExpandLevels } from './ExpandControls'
 import { DeviceIdentifier, ScannedIdentifier } from './IdentifierInput'
+import MissingDataAlert from './MissingDataAlert'
 import RawXdf from './RawXdf'
 import WindowPicker from './WindowPicker'
 import XdfDescription, { DescribedStream } from './XdfDescription'
@@ -716,10 +718,33 @@ const StreamMonitor: React.FC<StreamMonitorProps> = (
     )
     const contactReadings = Object.values(contactByKey).flat()
     const isCheckingContact = contactReadings.length > 0
+    const isSessionRunning =
+        !recording && !isBeforeConnect && !isConnecting && !isStopping
+    const steadyStreams = isSessionRunning
+        ? devices.flatMap(({ label, streams }) =>
+              streams
+                  .filter(({ sampleRateHz }) => sampleRateHz)
+                  .map(({ name, wssPort, isBeingRecorded, ...stream }) => ({
+                      port: wssPort,
+                      deviceLabel: label,
+                      name,
+                      arrivedAtMs: arrivalsByPort[wssPort]?.arrivedAtMs,
+                      maxMsUntilSaved: maxMsUntilSaved({
+                          name,
+                          sampleRateHz: stream.sampleRateHz!,
+                          channelNames: stream.channelNames ?? [],
+                      }),
+                      isBeingRecorded,
+                  }))
+          )
+        : []
     const isContactGood = contactReadings.every(({ level }) => level === 'good')
 
     return (
         <div className="stream-monitor" data-testid="stream-monitor">
+            {steadyStreams.length > 0 && (
+                <MissingDataAlert streams={steadyStreams} />
+            )}
             {isCheckingContact && (
                 <div
                     role="group"
@@ -949,7 +974,7 @@ function sharedNowTimestampFor(
 
 function contactAdviceFor(readings: ContactReading[]) {
     if (readings.some(({ level }) => level === 'waiting')) {
-        return 'Waiting for data. If none arrives within 10 seconds, click Stop, then Connect.'
+        return 'Waiting for data. If none arrives within 5 seconds, click Stop, then Connect.'
     }
 
     return readings.every(({ level }) => level === 'good')
@@ -1160,6 +1185,7 @@ function streamFor(
         yLimits,
         units,
         channelUnits: channelUnitsIn(stream.desc),
+        isBeingRecorded: stream.isBeingRecorded,
     }
 }
 
@@ -1372,6 +1398,7 @@ interface GatewayStream {
     channelNames: string[]
     sampleRateHz: number
     desc?: DescElement[]
+    isBeingRecorded?: boolean
 }
 
 export interface StreamOptions {
@@ -1404,6 +1431,7 @@ interface BiosignalStream {
     yLimits?: YLimits
     units?: string
     channelUnits?: string[]
+    isBeingRecorded?: boolean
 }
 
 function gatewayDevicesPlaying(

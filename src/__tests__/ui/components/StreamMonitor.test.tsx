@@ -25,10 +25,12 @@ import StreamMonitor, {
 } from '../../../ui/components/StreamMonitor'
 import { setPeakFinderFactory } from '../../../ui/components/StreamPlot'
 import { DescElement, Recording } from '../../../functions/readXdfRecording'
+import { setEverySecond } from '../../../ui/components/RecordPathFields'
 import AbstractPackageTest from '../../AbstractPackageTest'
 
 export default class StreamMonitorTest extends AbstractPackageTest {
     private static nowMs = 0
+    private static tick: () => void
 
     private static readonly deviceName = this.generateId()
 
@@ -59,6 +61,11 @@ export default class StreamMonitorTest extends AbstractPackageTest {
         setClock(() => this.nowMs)
         setRetryTimer(FakeRetryTimer)
         FakeRetryTimer.resetTestDouble()
+        this.tick = () => {}
+        setEverySecond((callback) => {
+            this.tick = callback
+            return () => (this.tick = () => {})
+        })
     }
 
     @test()
@@ -4865,10 +4872,95 @@ export default class StreamMonitorTest extends AbstractPackageTest {
             { beforeData, afterData: this.contactAdvice },
             {
                 beforeData:
-                    'Waiting for data. If none arrives within 10 seconds, click Stop, then Connect.',
+                    'Waiting for data. If none arrives within 5 seconds, click Stop, then Connect.',
                 afterData: 'Adjust the headband until every light is green.',
             },
             'Did not say what to do when no data arrives!'
+        )
+    }
+
+    @test()
+    protected static async warnsAboutEachStreamWithoutData() {
+        await this.renderWithFakePlot()
+        this.passSeconds(4)
+        await this.sendChunk({ samples: [1, 2], timestamps: [10, 11] })
+        this.passSeconds(3)
+
+        assert.isTrue(
+            this.missingDataAlert?.startsWith(
+                `No data from ${this.deviceName} (${this.streams[1].name}).`
+            ),
+            `Did not warn about stream without data! ${this.missingDataAlert}`
+        )
+    }
+
+    @test()
+    protected static async warnsWhenArrivingDataIsNotBeingRecorded() {
+        this.setFakeStreamPlot()
+        await this.render()
+        const [device] = this.devicesFor(this.streams)
+        const reported = this.gatewayDeviceFor(device)
+
+        this.receiveGatewayDevices([
+            {
+                ...reported,
+                streams: reported.streams.map((stream, i) => ({
+                    ...stream,
+                    isBeingRecorded: i === 1,
+                })),
+            },
+        ])
+
+        for (let i = 0; i < 32; i++) {
+            await this.sendChunkToEachStream()
+            this.passSeconds(1)
+        }
+
+        assert.isTrue(
+            this.missingDataAlert?.startsWith(
+                `Not being saved: ${this.deviceName} (${this.streams[0].name}).`
+            ),
+            `Did not warn about data that is not recorded! ${this.missingDataAlert}`
+        )
+    }
+
+    @test('before connect', { isBeforeConnect: true })
+    @test('while connecting', { isConnecting: true })
+    @test('while stopping', { isStopping: true })
+    protected static async doesNotWarnAboutMissingDataOutsideASession(
+        props: Partial<StreamMonitorProps>
+    ) {
+        this.setFakeStreamPlot()
+        await this.render(this.devicesFor(this.streams), props)
+        this.passSeconds(20)
+
+        assert.isUndefined(
+            this.missingDataAlert,
+            'Warned about missing data outside a session!'
+        )
+    }
+
+    @test()
+    protected static async doesNotExpectSteadyDataFromIrregularStreams() {
+        this.setFakeStreamPlot()
+        await this.render()
+        const [device] = this.devicesFor(this.streams)
+        const reported = this.gatewayDeviceFor(device)
+
+        this.receiveGatewayDevices([
+            {
+                ...reported,
+                streams: reported.streams.map((stream) => ({
+                    ...stream,
+                    sampleRateHz: 0,
+                })),
+            },
+        ])
+        this.passSeconds(20)
+
+        assert.isUndefined(
+            this.missingDataAlert,
+            'Expected steady data from irregular streams!'
         )
     }
 
@@ -5062,6 +5154,17 @@ export default class StreamMonitorTest extends AbstractPackageTest {
     private static plotRendersFor(name: string) {
         return passedStreamPlotProps.filter((props) => props.name === name)
             .length
+    }
+
+    private static passSeconds(seconds: number) {
+        for (let i = 0; i < seconds; i++) {
+            this.nowMs += 1000
+            act(() => this.tick())
+        }
+    }
+
+    private static get missingDataAlert() {
+        return screen.queryByRole('alert')?.textContent ?? undefined
     }
 
     private static async sendChunk(chunk: StreamData) {
