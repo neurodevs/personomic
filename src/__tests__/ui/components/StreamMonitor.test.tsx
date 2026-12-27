@@ -4848,6 +4848,31 @@ export default class StreamMonitorTest extends AbstractPackageTest {
         )
     }
 
+    @test()
+    protected static async beginsWhileSamplesWaitToBeDrawn() {
+        this.setFakeStreamPlot()
+        await render(
+            <MonitorUntilBegun
+                deviceNames={['Muse 2']}
+                deviceStatusPort={this.deviceStatusPort}
+            />
+        )
+        this.reportStreamingMuse()
+        await this.sendMuseEeg(25)
+
+        this.receiveChunk({ samples: [1, 2, 3, 4, 5], timestamps: [6] })
+        await act(async () => {
+            FakeFrameScheduler.runFrame()
+            this.beginButton!.click()
+        })
+
+        assert.isEqualDeep(
+            Array.from(this.latestPlotPropsFor('EEG')?.timestamps ?? []),
+            [],
+            'Did not begin while samples were waiting to be drawn!'
+        )
+    }
+
     private static get contactAdvice() {
         return screen
             .getByRole('group', { name: 'Sensor check' })

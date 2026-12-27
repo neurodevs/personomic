@@ -502,10 +502,14 @@ const StreamMonitor: React.FC<StreamMonitorProps> = (
                 const next = { ...previous }
 
                 for (const port of Object.keys(batches).map(Number)) {
-                    next[port] = latestSecondsOf(
-                        sessionByPortRef.current[port],
-                        retainedSecondsFor(port, windowSecondsFor(port))
-                    )
+                    const session = sessionByPortRef.current[port]
+
+                    if (session) {
+                        next[port] = latestSecondsOf(
+                            session,
+                            retainedSecondsFor(port, windowSecondsFor(port))
+                        )
+                    }
                 }
 
                 return next
