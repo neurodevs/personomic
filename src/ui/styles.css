@@ -3380,6 +3380,130 @@ input.event-markers__name,
   max-width: 960px;
 }
 
+.files__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+  margin-bottom: 14px;
+}
+
+.files__summary,
+.files__hide-empty {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.files__hide-empty {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  cursor: pointer;
+}
+
+.files__scroller {
+  overflow-x: auto;
+}
+
+.files__table {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.files__table th {
+  padding: 0 16px 8px 0;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.files__table td {
+  padding: 10px 16px 10px 0;
+  vertical-align: top;
+}
+
+.files__recording td {
+  border-top: 1px solid var(--border);
+}
+
+.files__table :is(th, td):last-child {
+  padding-right: 0;
+}
+
+.files__name {
+  color: var(--text-primary);
+}
+
+.files__folder {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.files__fixed {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.files__fine {
+  color: var(--text-muted);
+}
+
+.files__flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.files__flags:hover .files__fine,
+.files__flags:focus-visible .files__fine {
+  color: var(--text-primary);
+}
+
+.files__flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgb(229 72 77 / 12%);
+  color: #ff7b80;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.files__flags:hover .files__flag,
+.files__flags:focus-visible .files__flag {
+  background: rgb(229 72 77 / 24%);
+}
+
+.files__table .files__details td {
+  padding-top: 0;
+}
+
+.files__details p {
+  margin: 0 0 4px;
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+.files__details .files__note {
+  color: var(--text-muted);
+}
+
 .models__section {
   display: flex;
   flex-direction: column;

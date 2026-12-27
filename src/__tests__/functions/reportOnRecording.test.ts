@@ -9,7 +9,13 @@ export default class ReportOnRecordingTest extends AbstractPackageTest {
     protected static async findsNoProblemsInCompleteRecording() {
         assert.isEqualDeep(
             this.reportOn([this.stream('Muse EEG (abc)'), this.stream('ECG')]),
-            { summary: '1:05, 2 streams', problems: [], notes: [] },
+            {
+                summary: '1:05, 2 streams',
+                length: '1:05',
+                deviceNames: ['ECG', 'Muse EEG (abc)'],
+                problems: [],
+                notes: [],
+            },
             'Found problems in a complete recording!'
         )
     }
@@ -25,7 +31,9 @@ export default class ReportOnRecordingTest extends AbstractPackageTest {
             { summary, problems },
             {
                 summary: '1:05, 1 stream',
-                problems: ['No data from Muse PPG.'],
+                problems: [
+                    { flag: 'No data', detail: 'No data from Muse PPG.' },
+                ],
             },
             'Did not report streams without data!'
         )
@@ -40,7 +48,7 @@ export default class ReportOnRecordingTest extends AbstractPackageTest {
 
         assert.isEqualDeep(
             problems,
-            ['No data from Zephyr ECG.'],
+            [{ flag: 'No data', detail: 'No data from Zephyr ECG.' }],
             'Did not report expected streams missing from the file!'
         )
     }
@@ -49,7 +57,13 @@ export default class ReportOnRecordingTest extends AbstractPackageTest {
     protected static async saysWhenNothingWasRecorded() {
         assert.isEqualDeep(
             this.reportOn([this.stream('EEG', []), this.stream('PPG', [])]),
-            { summary: 'Empty', problems: ['No data recorded.'], notes: [] },
+            {
+                summary: 'Empty',
+                length: '0:00',
+                deviceNames: ['EEG', 'PPG'],
+                problems: [{ flag: 'Empty', detail: 'No data recorded.' }],
+                notes: [],
+            },
             'Did not say that nothing was recorded!'
         )
     }
@@ -64,7 +78,7 @@ export default class ReportOnRecordingTest extends AbstractPackageTest {
 
         assert.isEqualDeep(
             problems,
-            ['Gaps in EEG, PPG (longest 40.0 s).'],
+            [{ flag: 'Gaps', detail: 'Gaps in EEG, PPG (longest 40.0 s).' }],
             'Did not report gaps of at least one second!'
         )
     }
@@ -89,7 +103,12 @@ export default class ReportOnRecordingTest extends AbstractPackageTest {
 
         assert.isEqualDeep(
             problems,
-            ['PPG stopped early (45.0 s before the end).'],
+            [
+                {
+                    flag: 'Stopped early',
+                    detail: 'PPG stopped early (45.0 s before the end).',
+                },
+            ],
             'Did not report streams that stop before the others!'
         )
     }
@@ -97,7 +116,10 @@ export default class ReportOnRecordingTest extends AbstractPackageTest {
     @test()
     protected static async reportsFileCutShort() {
         const file = this.bytesOf([this.stream('EEG')])
-        const cutShort = 'The file was cut short.'
+        const cutShort = {
+            flag: 'Cut short',
+            detail: 'The file was cut short.',
+        }
 
         assert.isEqualDeep(
             [
@@ -157,9 +179,34 @@ export default class ReportOnRecordingTest extends AbstractPackageTest {
 
         assert.isEqualDeep(
             problems,
-            ['No data from Muse EEG (def).'],
+            [{ flag: 'No data', detail: 'No data from Muse EEG (def).' }],
             'Did not keep identifiers of streams named alike!'
         )
+    }
+
+    @test()
+    protected static async namesEachDeviceThatSentData() {
+        const { deviceNames } = this.reportOn([
+            this.streamOf('zephyr-ecg-A0', 'Zephyr ECG (A0)'),
+            this.streamOf('zephyr-ecg-B1', 'Zephyr ECG (B1)'),
+            this.streamOf('muse-eeg-C2', 'Muse S Gen 1 EEG (C2)'),
+            this.streamOf('muse-ppg-C2', 'Muse S Gen 1 PPG (C2)'),
+            this.streamOf('govee-humidity', 'Govee Humidity', []),
+        ])
+
+        assert.isEqualDeep(
+            deviceNames,
+            ['Muse S Gen 1', 'Zephyr BioHarness 3', 'Zephyr BioHarness 3'],
+            'Did not name each device that sent data!'
+        )
+    }
+
+    private static streamOf(
+        sourceId: string,
+        name: string,
+        timestamps?: number[]
+    ) {
+        return { ...this.stream(name, timestamps), sourceId }
     }
 
     @test()

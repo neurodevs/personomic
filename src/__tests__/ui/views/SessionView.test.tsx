@@ -2010,7 +2010,9 @@ export default class SessionViewTest extends AbstractPackageTest {
                 savedRecordPath: '/data/a.xdf',
                 report: {
                     summary: '1:05, 4 streams',
-                    problems: ['No data from PPG.'],
+                    problems: [
+                        { flag: 'No data', detail: 'No data from PPG.' },
+                    ],
                     notes: [],
                 },
             })

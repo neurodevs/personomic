@@ -323,15 +323,23 @@ const valueReaders: Record<ChannelFormat, ValueReader> = {
     },
 }
 
-function devicesFrom(streams: XdfStream[]): RecordedDevice[] {
-    const streamsByDevice = new Map<string, XdfStream[]>()
+export function deviceNamesOf(streams: IdentifiedStream[]) {
+    return streamsByDevice(streams).map(deviceNameFor).sort()
+}
 
-    for (const stream of streams.filter(hasSamples)) {
+function streamsByDevice<Stream extends IdentifiedStream>(streams: Stream[]) {
+    const streamsByKey = new Map<string, Stream[]>()
+
+    for (const stream of streams) {
         const key = deviceKeyFor(stream)
-        streamsByDevice.set(key, [...(streamsByDevice.get(key) ?? []), stream])
+        streamsByKey.set(key, [...(streamsByKey.get(key) ?? []), stream])
     }
 
-    return [...streamsByDevice.values()].map((ofDevice) => ({
+    return [...streamsByKey.values()]
+}
+
+function devicesFrom(streams: XdfStream[]): RecordedDevice[] {
+    return streamsByDevice(streams.filter(hasSamples)).map((ofDevice) => ({
         deviceName: deviceNameFor(ofDevice),
         ...nicknameOf(ofDevice),
         streams: ofDevice.map(
@@ -363,7 +371,7 @@ function hasSamples(stream: XdfStream) {
     return stream.timestamps.length > 0
 }
 
-function deviceKeyFor(stream: XdfStream) {
+function deviceKeyFor(stream: IdentifiedStream) {
     const { name, sourceId } = stream
     const [family, , ...identifier] = sourceId.split('-')
 
@@ -372,7 +380,7 @@ function deviceKeyFor(stream: XdfStream) {
         : sourceId || name
 }
 
-function deviceNameFor(streams: XdfStream[]) {
+function deviceNameFor(streams: IdentifiedStream[]) {
     const [family] = streams[0].sourceId.split('-')
     const kinds = streams.map(({ sourceId }) => sourceId.split('-')[1])
     const museModel = family === 'muse' ? museModelIn(streams[0].name) : ''
@@ -440,9 +448,12 @@ export interface DescElement {
     children?: DescElement[]
 }
 
-interface XdfStream extends RecordedStream {
+interface IdentifiedStream {
     name: string
     sourceId: string
+}
+
+interface XdfStream extends RecordedStream, IdentifiedStream {
     nickname?: string
     channelCount: number
     valueReader?: ValueReader

@@ -101,6 +101,21 @@ export default class AppTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async showsFilesViewWhenItsTabIsChosen() {
+        render(<App />)
+
+        this.chooseTab('Files')
+
+        assert.isTruthy(
+            within(screen.getByRole('tabpanel', { name: 'Files' })).queryByRole(
+                'heading',
+                { name: 'Recordings' }
+            ),
+            'Did not show the Files view when its tab was chosen!'
+        )
+    }
+
+    @test()
     protected static async selectsTheChosenTab() {
         render(<App />)
 
@@ -114,13 +129,13 @@ export default class AppTest extends AbstractPackageTest {
     }
 
     @test()
-    protected static async offersModelsAndDemoTabsAfterSessionAndProtocols() {
+    protected static async offersModelsFilesAndDemoTabsAfterSessionAndProtocols() {
         render(<App />)
 
         assert.isEqualDeep(
             this.tabNames,
-            ['Session', 'Protocols', 'Models', 'Demo'],
-            'Did not offer Models and Demo tabs after Session and Protocols!'
+            ['Session', 'Protocols', 'Models', 'Files', 'Demo'],
+            'Did not offer Models, Files and Demo tabs after Session and Protocols!'
         )
     }
 

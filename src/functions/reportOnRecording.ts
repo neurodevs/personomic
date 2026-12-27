@@ -6,6 +6,7 @@ import {
     samplesTag,
     streamHeaderTag,
 } from './followRecordedStreams.ts'
+import { deviceNamesOf } from './readXdfRecording.ts'
 
 export default function reportOnRecording(
     bytes: Uint8Array,
@@ -13,12 +14,19 @@ export default function reportOnRecording(
 ): RecordingReport {
     const { streams, isCutShort } = numericStreamsIn(bytes)
     const recorded = streams.filter(hasData)
-    const cutShort = isCutShort ? ['The file was cut short.'] : []
+    const cutShort = isCutShort
+        ? [{ flag: 'Cut short', detail: 'The file was cut short.' }]
+        : []
 
     if (recorded.length === 0) {
         return {
             summary: 'Empty',
-            problems: ['No data recorded.', ...cutShort],
+            length: minutesAndSeconds(0),
+            deviceNames: deviceNamesOf(streams),
+            problems: [
+                { flag: 'Empty', detail: 'No data recorded.' },
+                ...cutShort,
+            ],
             notes: [],
         }
     }
@@ -43,20 +51,35 @@ export default function reportOnRecording(
     const namesOf = (streams: StreamTiming[]) =>
         listed(streams.map(({ name }) => name))
 
+    const length = minutesAndSeconds(end - start)
+
     return {
-        summary: `${minutesAndSeconds(end - start)}, ${counted(recorded.length, 'stream')}`,
+        length,
+        deviceNames: deviceNamesOf(recorded),
+        summary: `${length}, ${counted(recorded.length, 'stream')}`,
         problems: [
             ...(withoutData.length > 0
-                ? [`No data from ${listed(withoutData)}.`]
+                ? [
+                      {
+                          flag: 'No data',
+                          detail: `No data from ${listed(withoutData)}.`,
+                      },
+                  ]
                 : []),
             ...(withGaps.length > 0
                 ? [
-                      `Gaps in ${namesOf(withGaps)} (longest ${secondsText(largest(withGaps, ({ longestStep }) => longestStep))}).`,
+                      {
+                          flag: 'Gaps',
+                          detail: `Gaps in ${namesOf(withGaps)} (longest ${secondsText(largest(withGaps, ({ longestStep }) => longestStep))}).`,
+                      },
                   ]
                 : []),
             ...(stoppedEarly.length > 0
                 ? [
-                      `${namesOf(stoppedEarly)} stopped early (${secondsText(largest(stoppedEarly, ({ last }) => end - last))} before the end).`,
+                      {
+                          flag: 'Stopped early',
+                          detail: `${namesOf(stoppedEarly)} stopped early (${secondsText(largest(stoppedEarly, ({ last }) => end - last))} before the end).`,
+                      },
                   ]
                 : []),
             ...cutShort,
@@ -133,6 +156,7 @@ function streamFrom(header: Uint8Array): StreamTiming | undefined {
         ? undefined
         : {
               name: nameIn(header),
+              sourceId: textOf('source_id'),
               sampleRateHz: Number(textOf('nominal_srate')),
               numBytesPerSample:
                   Number(textOf('channel_count')) * numBytesPerValue,
@@ -231,12 +255,20 @@ function minutesAndSeconds(seconds: number) {
 
 export interface RecordingReport {
     summary: string
-    problems: string[]
+    length: string
+    deviceNames: string[]
+    problems: Problem[]
     notes: string[]
+}
+
+export interface Problem {
+    flag: string
+    detail: string
 }
 
 interface StreamTiming {
     name: string
+    sourceId: string
     sampleRateHz: number
     numBytesPerSample: number
     first: number

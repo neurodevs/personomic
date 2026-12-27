@@ -16,6 +16,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
+import { Worker } from 'node:worker_threads'
 
 import { LibndxAdapter } from '@neurodevs/ndx-native'
 import {
@@ -69,6 +70,7 @@ const MAY_SLEEP_WARNING =
 
 const SAY_VOICE_LINE = /^(.+?)\s+[a-z]{2,3}_[A-Za-z0-9]+\s+#/
 
+const PERSONOMIC_DIRECTORY = '~/Personomic'
 const PROTOCOLS_DIRECTORY = '~/Personomic/Protocols'
 const FLOW_TEMPLATES_DIRECTORY = '~/Personomic/Models'
 const UNTITLED_PROTOCOL_FILE_STEM = 'untitled-protocol'
@@ -85,6 +87,9 @@ let sessionRequest
 let stayingAwakeForSession
 let startCancellation
 let lastSavedRecordPath
+let unfinishedRecordPath
+let recordingsWorker
+let numListings = 0
 let stopInFlight
 let unfinishedStop
 let commandInFlight
@@ -300,6 +305,67 @@ async function listProtocols() {
     }
 
     return { protocols }
+}
+
+async function listRecordings({ directory }) {
+    const personomic = absolutePathFor(PERSONOMIC_DIRECTORY)
+    const chosen = absolutePathFor(directory)
+    const recordings = await recordingsCheckedByWorker([
+        { directory: personomic, isSearchedDeeply: true },
+        { directory: chosen, isSearchedDeeply: false },
+    ])
+
+    return {
+        recordings: recordings.map(({ filePath, ...recording }) => ({
+            ...recording,
+            fileName: path.basename(filePath),
+            folder: shownPathFor(path.dirname(filePath)),
+        })),
+    }
+}
+
+function recordingsCheckedByWorker(folders) {
+    recordingsWorker ??= createRecordingsWorker()
+    const worker = recordingsWorker
+    const id = ++numListings
+
+    return new Promise((resolve, reject) => {
+        const settle = (finish, value) => {
+            worker.off('message', takeReply)
+            worker.off('error', fail)
+            finish(value)
+        }
+        const takeReply = (reply) => {
+            if (reply.id !== id) {
+                return
+            }
+
+            if (reply.error) {
+                settle(reject, new Error(reply.error))
+            } else {
+                settle(resolve, reply.recordings)
+            }
+        }
+        const fail = (err) => settle(reject, err)
+
+        worker.on('message', takeReply)
+        worker.on('error', fail)
+        worker.postMessage({
+            id,
+            folders,
+            unfinishedPath: unfinishedRecordPath,
+        })
+    })
+}
+
+function createRecordingsWorker() {
+    const worker = new Worker(
+        new URL('./recordingsWorker.mjs', import.meta.url)
+    )
+    worker.setMaxListeners(0)
+    worker.on('error', () => (recordingsWorker = undefined))
+
+    return worker
 }
 
 async function listFlowTemplates() {
@@ -575,6 +641,7 @@ async function startUnlessCancelled(request, xdfRecordPath, cancellation) {
 
     orchestrator = starting
     sessionRequest = { devices, xdfRecordPath, xdfHeaderInfo }
+    unfinishedRecordPath = xdfRecordPath
 
     try {
         await starting.start()
@@ -658,7 +725,10 @@ async function stop() {
     await new Promise((resolve) => setImmediate(resolve))
 
     const stopping = stoppingOrchestrator?.stop()
-    void Promise.allSettled([stopping]).then(() => stayingAwake?.stop())
+    void Promise.allSettled([stopping]).then(() => {
+        stayingAwake?.stop()
+        unfinishedRecordPath = undefined
+    })
 
     if (!stopping || (await finishesInTime(stopping))) {
         forgetGatewayStatus()
@@ -768,6 +838,10 @@ async function handle(message) {
 
     if (command === 'listProtocols') {
         return await listProtocols()
+    }
+
+    if (command === 'listRecordings') {
+        return await listRecordings(request)
     }
 
     if (command === 'listFlowTemplates') {

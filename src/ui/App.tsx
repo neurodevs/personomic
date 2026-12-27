@@ -7,6 +7,7 @@ import sendToOrchestrator, {
 } from '../functions/sendToOrchestrator'
 import { Downsampling } from './components/StreamPlot'
 import useWarningBeforeLeaving from './hooks/useWarningBeforeLeaving'
+import FilesView from './views/FilesView'
 import ModelsView, { emptyModel, Model } from './views/ModelsView'
 import ProtocolsView, {
     hasUnsavedChanges,
@@ -20,10 +21,12 @@ const viewLabels: Record<View, string> = {
     session: 'Session',
     protocols: 'Protocols',
     models: 'Models',
+    files: 'Files',
     demo: 'Demo',
 }
 
 const allViews = Object.keys(viewLabels) as View[]
+const viewsLeftOutOfDemo: View[] = ['files', 'demo']
 
 export interface AppProps {
     downsampling?: Downsampling
@@ -34,7 +37,9 @@ export interface AppProps {
 const App: React.FC<AppProps> = (props: AppProps) => {
     const { downsampling, isDemo = false, headerControls } = props
 
-    const views = isDemo ? allViews.filter((id) => id !== 'demo') : allViews
+    const views = isDemo
+        ? allViews.filter((id) => !viewsLeftOutOfDemo.includes(id))
+        : allViews
 
     const [view, setView] = useState<View>('session')
     const [protocolFiles, setProtocolFiles] = useState<ProtocolFile[]>()
@@ -130,6 +135,15 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                     <ModelsView model={model} onModelChange={setModel} />
                 </div>
             )}
+            {view === 'files' && (
+                <div
+                    role="tabpanel"
+                    id={panelIdOf('files')}
+                    aria-labelledby={tabIdOf('files')}
+                >
+                    <FilesView />
+                </div>
+            )}
             {view === 'demo' && (
                 <div
                     role="tabpanel"
@@ -149,7 +163,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
 
 export default App
 
-type View = 'session' | 'protocols' | 'models' | 'demo'
+type View = 'session' | 'protocols' | 'models' | 'files' | 'demo'
 
 interface ListedProtocolFile {
     fileName: string

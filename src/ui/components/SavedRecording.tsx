@@ -98,9 +98,9 @@ const Report: React.FC<RecordingReport> = ({ summary, problems, notes }) => (
         <span>
             {problems.length > 0 ? summary : `${summary}. No problems found.`}
         </span>
-        {problems.map((problem) => (
-            <span key={problem} className="connect-devices__error">
-                {problem}
+        {problems.map(({ detail }) => (
+            <span key={detail} className="connect-devices__error">
+                {detail}
             </span>
         ))}
         {notes.map((note) => (

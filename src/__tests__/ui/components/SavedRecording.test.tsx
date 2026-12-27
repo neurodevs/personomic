@@ -140,7 +140,13 @@ export default class SavedRecordingTest extends AbstractPackageTest {
 
     @test()
     protected static async saysWhenNoProblemsWereFound() {
-        this.render({ summary: '1:05, 4 streams', problems: [], notes: [] })
+        this.render({
+            summary: '1:05, 4 streams',
+            length: '1:05',
+            deviceNames: [],
+            problems: [],
+            notes: [],
+        })
 
         assert.isEqualDeep(
             this.reportLines,
@@ -153,7 +159,12 @@ export default class SavedRecordingTest extends AbstractPackageTest {
     protected static async listsProblemsThenNotes() {
         this.render({
             summary: '1:05, 4 streams',
-            problems: ['No data from PPG.', 'The file was cut short.'],
+            length: '1:05',
+            deviceNames: [],
+            problems: [
+                { flag: 'No data', detail: 'No data from PPG.' },
+                { flag: 'Cut short', detail: 'The file was cut short.' },
+            ],
             notes: ['Timestamps run backwards.'],
         })
 

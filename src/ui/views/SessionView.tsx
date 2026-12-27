@@ -1029,7 +1029,7 @@ function sessionButtonLabelFor(session: SessionState, deviceNames: string[]) {
         : sessionButtonLabels[session]
 }
 
-function rememberedRecordDirectory() {
+export function rememberedRecordDirectory() {
     return (
         localStorage.getItem(recordDirectoryStorageKey) ??
         defaultRecordDirectory
