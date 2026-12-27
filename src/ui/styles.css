@@ -3440,6 +3440,29 @@ input.event-markers__name,
   color: var(--text-primary);
 }
 
+.files__play {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.files__play:hover,
+.files__play:focus-visible {
+  text-decoration-style: solid;
+  outline: none;
+}
+
+.files__play:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
 .files__folder {
   color: var(--text-muted);
   font-family: var(--font-mono);

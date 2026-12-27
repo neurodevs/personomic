@@ -70,6 +70,8 @@ const MAY_SLEEP_WARNING =
 
 const SAY_VOICE_LINE = /^(.+?)\s+[a-z]{2,3}_[A-Za-z0-9]+\s+#/
 
+const LOCAL_HOST_NAMES = new Set(['localhost', '127.0.0.1', '[::1]'])
+
 const PERSONOMIC_DIRECTORY = '~/Personomic'
 const PROTOCOLS_DIRECTORY = '~/Personomic/Protocols'
 const FLOW_TEMPLATES_DIRECTORY = '~/Personomic/Models'
@@ -90,6 +92,7 @@ let lastSavedRecordPath
 let unfinishedRecordPath
 let recordingsWorker
 let numListings = 0
+let listedRecordPaths = new Set()
 let stopInFlight
 let unfinishedStop
 let commandInFlight
@@ -314,6 +317,7 @@ async function listRecordings({ directory }) {
         { directory: personomic, isSearchedDeeply: true },
         { directory: chosen, isSearchedDeeply: false },
     ])
+    listedRecordPaths = new Set(recordings.map(({ filePath }) => filePath))
 
     return {
         recordings: recordings.map(({ filePath, ...recording }) => ({
@@ -322,6 +326,37 @@ async function listRecordings({ directory }) {
             folder: shownPathFor(path.dirname(filePath)),
         })),
     }
+}
+
+async function readRecording({ folder, fileName }, origin) {
+    if (!isPageOnThisComputer(origin)) {
+        throw new Error('Recordings can only be opened from this computer.')
+    }
+
+    if (orchestrator || startCancellation) {
+        throw new Error('Stop the session before playing a recording.')
+    }
+
+    const filePath = path.join(absolutePathFor(folder), fileName)
+
+    if (!listedRecordPaths.has(filePath) || filePath === unfinishedRecordPath) {
+        throw new Error(`${fileName} cannot be opened.`)
+    }
+
+    if (!existsSync(filePath)) {
+        throw new Error(`${fileName} is no longer there.`)
+    }
+
+    return { contents: await readFile(filePath, 'base64') }
+}
+
+// Any website open in the browser can reach this port, so recordings are kept
+// from pages that were not served by this computer.
+function isPageOnThisComputer(origin) {
+    return (
+        origin === undefined ||
+        LOCAL_HOST_NAMES.has(URL.parse(origin)?.hostname)
+    )
 }
 
 function recordingsCheckedByWorker(folders) {
@@ -820,7 +855,7 @@ async function statusOnceIdle() {
     }
 }
 
-async function handle(message) {
+async function handle(message, origin) {
     const { command, ...request } = JSON.parse(message.toString())
 
     if (command === 'status') {
@@ -842,6 +877,10 @@ async function handle(message) {
 
     if (command === 'listRecordings') {
         return await listRecordings(request)
+    }
+
+    if (command === 'readRecording') {
+        return await readRecording(request, origin)
     }
 
     if (command === 'listFlowTemplates') {
@@ -921,10 +960,10 @@ async function run(command, request) {
 
 const server = new WebSocketServer({ port: COMMAND_PORT })
 
-server.on('connection', (client) => {
+server.on('connection', (client, { headers }) => {
     client.on('message', async (message) => {
         try {
-            client.send(JSON.stringify(await handle(message)))
+            client.send(JSON.stringify(await handle(message, headers.origin)))
         } catch (err) {
             console.error(err)
             client.send(JSON.stringify({ error: err.message.trim() }))

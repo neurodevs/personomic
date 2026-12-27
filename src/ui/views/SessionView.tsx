@@ -106,6 +106,7 @@ const sessionButtonLabels: Record<SessionState, string> = {
 export interface SessionViewProps {
     downsampling?: Downsampling
     isDemo?: boolean
+    recordingToPlay?: File
     protocolFiles?: ProtocolFile[]
     onProtocolFilesChange?: (
         change: (files: ProtocolFile[]) => ProtocolFile[]
@@ -116,6 +117,7 @@ const SessionView: React.FC<SessionViewProps> = (props: SessionViewProps) => {
     const {
         downsampling,
         isDemo = false,
+        recordingToPlay,
         protocolFiles = [],
         onProtocolFilesChange,
     } = props
@@ -564,7 +566,7 @@ const SessionView: React.FC<SessionViewProps> = (props: SessionViewProps) => {
             setPlaying({
                 fileName: file.name,
                 recording,
-                devicesChosenBefore: devices,
+                devicesChosenBefore: playing?.devicesChosenBefore ?? devices,
                 hasEnded: false,
             })
             setPlaybackSpeed(1)
@@ -585,6 +587,25 @@ const SessionView: React.FC<SessionViewProps> = (props: SessionViewProps) => {
             )
         }
     }
+
+    useEffect(() => {
+        if (!recordingToPlay) {
+            return
+        }
+
+        if (isEditingProtocol) {
+            setSessionError(
+                `Finish editing the protocol before playing ${recordingToPlay.name}.`
+            )
+        } else if (isLocked && !isPlaying) {
+            setSessionError(
+                `Stop the session before playing ${recordingToPlay.name}.`
+            )
+        } else {
+            setMode('playback')
+            void playRecordingIn(recordingToPlay)
+        }
+    }, [recordingToPlay])
 
     const stopPlaying = () => {
         setDevices(playing?.devicesChosenBefore ?? [])

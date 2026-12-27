@@ -7,9 +7,10 @@ import sendToOrchestrator, {
 } from '../../functions/sendToOrchestrator'
 import { rememberedRecordDirectory } from './SessionView'
 
-const FilesView: React.FC = () => {
+const FilesView: React.FC<FilesViewProps> = ({ onPlay }) => {
     const [recordings, setRecordings] = useState<ListedRecording[]>()
     const [error, setError] = useState<string>()
+    const [opening, setOpening] = useState<ListedRecording>()
     const [isEmptyHidden, setIsEmptyHidden] = useState(false)
 
     useEffect(() => {
@@ -21,12 +22,39 @@ const FilesView: React.FC = () => {
             {
                 onReply: ({ error, recordings = [] }) => {
                     setError(error)
-                    setRecordings(recordings)
+                    setRecordings(error ? undefined : recordings)
                 },
                 onUnreachable: () => setError(orchestratorUnreachableMessage),
             }
         )
     }, [])
+
+    const openRecording = (recording: ListedRecording) => {
+        const { folder, fileName } = recording
+
+        const stopOpening = (error?: string) => {
+            setError(error)
+            setOpening(undefined)
+        }
+
+        setError(undefined)
+        setOpening(recording)
+
+        sendToOrchestrator<{ contents?: string }>(
+            { command: 'readRecording', folder, fileName },
+            {
+                onReply: ({ error, contents }) => {
+                    stopOpening(error)
+
+                    if (contents !== undefined) {
+                        onPlay(new File([bytesFrom(contents)], fileName))
+                    }
+                },
+                onUnreachable: () =>
+                    stopOpening(orchestratorUnreachableMessage),
+            }
+        )
+    }
 
     const shown = (recordings ?? [])
         .filter((recording) => !isEmptyHidden || !isEmpty(recording))
@@ -54,14 +82,17 @@ const FilesView: React.FC = () => {
                     </>
                 )}
             </header>
-            {error ? (
+            {error && (
                 <p className="models__error" role="alert">
                     {error}
                 </p>
-            ) : !recordings ? (
-                <p className="models__empty" role="status">
-                    Checking recordings…
-                </p>
+            )}
+            {!recordings ? (
+                !error && (
+                    <p className="models__empty" role="status">
+                        Checking recordings…
+                    </p>
+                )
             ) : recordings.length === 0 ? (
                 <p className="models__empty">No recordings yet.</p>
             ) : (
@@ -81,6 +112,8 @@ const FilesView: React.FC = () => {
                                 <RecordingRow
                                     key={`${recording.folder}/${recording.fileName}`}
                                     {...recording}
+                                    isOpening={recording === opening}
+                                    onOpen={() => openRecording(recording)}
                                 />
                             ))}
                         </tbody>
@@ -102,7 +135,8 @@ const columnNames = [
     'Problems',
 ]
 
-const RecordingRow: React.FC<ListedRecording> = (recording) => {
+const RecordingRow: React.FC<RecordingRowProps> = (props) => {
+    const { isOpening, onOpen, ...recording } = props
     const { fileName, folder, sizeBytes, isBeingRecorded, report } = recording
     const { length, deviceNames = [], problems = [], notes = [] } = report ?? {}
 
@@ -112,7 +146,20 @@ const RecordingRow: React.FC<ListedRecording> = (recording) => {
         <>
             <tr className="files__recording">
                 <td title={`${folder}/${fileName}`}>
-                    <div className="files__name">{nameOf(fileName)}</div>
+                    {isPlayable(recording) ? (
+                        <button
+                            type="button"
+                            className="files__name files__play"
+                            aria-label={`Play ${nameOf(fileName)}`}
+                            title="Play this recording"
+                            disabled={isOpening}
+                            onClick={onOpen}
+                        >
+                            {isOpening ? 'Opening…' : nameOf(fileName)}
+                        </button>
+                    ) : (
+                        <div className="files__name">{nameOf(fileName)}</div>
+                    )}
                     <div className="files__folder">{folder}</div>
                 </td>
                 <td className="files__fixed">
@@ -181,6 +228,18 @@ const FlagIcon: React.FC = () => (
     </svg>
 )
 
+function isPlayable(recording: ListedRecording) {
+    return (
+        !recording.isBeingRecorded &&
+        recording.report !== undefined &&
+        !isEmpty(recording)
+    )
+}
+
+function bytesFrom(base64: string) {
+    return Uint8Array.from(atob(base64), (character) => character.charCodeAt(0))
+}
+
 function isEmpty({ report }: ListedRecording) {
     return report?.problems.some(({ flag }) => flag === 'Empty') ?? false
 }
@@ -229,6 +288,15 @@ function sizeText(numBytes: number) {
     return numBytes < 1_000_000
         ? `${Math.ceil(numBytes / 1000)} KB`
         : `${(numBytes / 1_000_000).toFixed(1)} MB`
+}
+
+export interface FilesViewProps {
+    onPlay: (recording: File) => void
+}
+
+interface RecordingRowProps extends ListedRecording {
+    isOpening: boolean
+    onOpen: () => void
 }
 
 export interface ListedRecording {

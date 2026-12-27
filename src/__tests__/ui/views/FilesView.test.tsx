@@ -8,18 +8,21 @@ import FilesView, { ListedRecording } from '../../../ui/views/FilesView'
 import AbstractPackageTest from '../../AbstractPackageTest'
 
 export default class FilesViewTest extends AbstractPackageTest {
+    private static played: File[] = []
+
     protected static async beforeEach() {
         await super.beforeEach()
 
         setWebSocketComponent(FakeWebSocket as any)
         FakeWebSocket.resetTestDouble()
+        this.played = []
         localStorage.clear()
     }
 
     @test()
     protected static async asksForRecordingsInTheChosenFolder() {
         localStorage.setItem('personomic.recordDirectory', '/data')
-        render(<FilesView />)
+        this.render()
         act(() => this.socket?.open())
 
         assert.isEqualDeep(
@@ -31,7 +34,7 @@ export default class FilesViewTest extends AbstractPackageTest {
 
     @test()
     protected static async saysThatRecordingsAreBeingChecked() {
-        render(<FilesView />)
+        this.render()
 
         assert.isTruthy(
             screen.queryByText('Checking recordings…'),
@@ -189,6 +192,85 @@ export default class FilesViewTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async opensRecordingWhenItsNameIsClicked() {
+        this.renderWith([this.recording({ fileName: 'tilt.xdf' })])
+
+        this.clickPlay('tilt')
+        const isOpening = screen.queryByText('Opening…') !== null
+        act(() => this.socket?.receive({ contents: btoa('XDF:') }))
+        const [file] = this.played
+
+        assert.isEqualDeep(
+            {
+                sent: JSON.parse(
+                    String(FakeWebSocket.callsToSend.at(-1)?.data)
+                ),
+                isOpening,
+                name: file?.name,
+                size: file?.size,
+                isStillOpening: screen.queryByText('Opening…') !== null,
+            },
+            {
+                sent: {
+                    command: 'readRecording',
+                    folder: '~/Personomic/Sessions',
+                    fileName: 'tilt.xdf',
+                },
+                isOpening: true,
+                name: 'tilt.xdf',
+                size: 4,
+                isStillOpening: false,
+            },
+            'Did not open the recording!'
+        )
+    }
+
+    @test()
+    protected static async keepsListWhenRecordingCannotBeOpened() {
+        this.renderWith([this.recording({ fileName: 'tilt.xdf' })])
+
+        this.clickPlay('tilt')
+        act(() => this.socket?.receive({ error: 'It is gone.' }))
+
+        assert.isEqualDeep(
+            {
+                error: screen.queryByRole('alert')?.textContent,
+                names: this.names,
+                numPlayed: this.played.length,
+            },
+            { error: 'It is gone.', names: ['tilt'], numPlayed: 0 },
+            'Did not keep list when recording could not be opened!'
+        )
+    }
+
+    @test()
+    protected static async offersToOpenOnlyRecordingsWithData() {
+        this.renderWith([
+            this.recording({ fileName: 'a.xdf', isBeingRecorded: true }),
+            this.recording({
+                fileName: 'b.xdf',
+                report: this.report({
+                    problems: [{ flag: 'Empty', detail: 'No data recorded.' }],
+                }),
+            }),
+            this.recording({ fileName: 'c.xdf' }),
+        ])
+
+        assert.isEqualDeep(
+            screen
+                .queryAllByRole('button', { name: /^Play / })
+                .map((button) => button.textContent),
+            ['c'],
+            'Did not offer to open only recordings with data!'
+        )
+    }
+
+    private static clickPlay(name: string) {
+        fireEvent.click(screen.getByRole('button', { name: `Play ${name}` }))
+        act(() => this.socket?.open())
+    }
+
+    @test()
     protected static async saysWhenThereAreNoRecordings() {
         this.renderWith([])
 
@@ -200,11 +282,11 @@ export default class FilesViewTest extends AbstractPackageTest {
 
     @test()
     protected static async showsWhyRecordingsCouldNotBeListed() {
-        render(<FilesView />)
+        this.render()
         act(() => this.socket?.receive({ error: 'Not allowed.' }))
         const refused = screen.queryByRole('alert')?.textContent
 
-        render(<FilesView />)
+        this.render()
         act(() => this.socket?.dropConnection())
 
         assert.isEqualDeep(
@@ -221,8 +303,12 @@ export default class FilesViewTest extends AbstractPackageTest {
         )
     }
 
+    private static render() {
+        render(<FilesView onPlay={(file) => this.played.push(file)} />)
+    }
+
     private static renderWith(recordings: ListedRecording[]) {
-        render(<FilesView />)
+        this.render()
         act(() => this.socket?.receive({ recordings }))
     }
 

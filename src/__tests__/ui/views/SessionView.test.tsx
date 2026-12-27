@@ -3429,6 +3429,73 @@ export default class SessionViewTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async playsTheRecordingItIsGiven() {
+        const { rerender } = render(<SessionView />)
+        await this.giveRecording(rerender, 'morning.xdf')
+
+        assert.isEqualDeep(
+            {
+                isPlayback:
+                    this.modeRadio('Playback').getAttribute('aria-checked'),
+                deviceNames: lastStreamMonitorProps?.deviceNames,
+                isPlaying: lastStreamMonitorProps?.recording !== undefined,
+            },
+            { isPlayback: 'true', deviceNames: ['Muse'], isPlaying: true },
+            'Did not play the recording it was given!'
+        )
+    }
+
+    @test()
+    protected static async returnsToChosenDevicesAfterPlayingGivenRecordings() {
+        const { rerender } = render(<SessionView />)
+        this.addBiosensor('Muse S Gen 2')
+        await this.giveRecording(rerender, 'first.xdf')
+        await this.giveRecording(rerender, 'second.xdf')
+        this.clickStop()
+        this.chooseMode('Live')
+
+        assert.isEqualDeep(
+            lastStreamMonitorProps?.deviceNames,
+            ['Muse S Gen 2'],
+            'Did not return to chosen devices!'
+        )
+    }
+
+    @test()
+    protected static async doesNotInterruptSessionToPlayGivenRecording() {
+        const { rerender } = render(<SessionView />)
+        this.addBiosensor('Muse S Gen 2')
+        this.connect()
+        await this.giveRecording(rerender, 'morning.xdf')
+
+        assert.isEqualDeep(
+            {
+                error: screen.queryByRole('alert')?.textContent,
+                recording: lastStreamMonitorProps?.recording,
+                button: this.sessionButton.textContent,
+            },
+            {
+                error: 'Stop the session before playing morning.xdf.',
+                recording: undefined,
+                button: 'Stop',
+            },
+            'Interrupted the session to play the given recording!'
+        )
+    }
+
+    private static async giveRecording(
+        rerender: (element: React.ReactElement) => void,
+        name: string
+    ) {
+        const file = {
+            name,
+            arrayBuffer: async () => this.museRecordingFile,
+        } as File
+
+        await act(async () => rerender(<SessionView recordingToPlay={file} />))
+    }
+
+    @test()
     protected static async showsErrorWhenChosenFileIsNotXdf() {
         render(<SessionView />)
 

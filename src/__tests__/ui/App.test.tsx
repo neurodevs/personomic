@@ -116,6 +116,46 @@ export default class AppTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async playsRecordingOpenedInFilesOnTheSessionTab() {
+        render(<App />)
+        this.chooseTab('Files')
+        act(() =>
+            this.orchestratorSocket.receive({
+                recordings: [
+                    {
+                        fileName: 'tilt.xdf',
+                        folder: '/data',
+                        sizeBytes: 4,
+                        modifiedAtMs: 0,
+                        report: {
+                            summary: '',
+                            length: '1:00',
+                            deviceNames: [],
+                            problems: [],
+                            notes: [],
+                        },
+                    },
+                ],
+            })
+        )
+        fireEvent.click(screen.getByRole('button', { name: 'Play tilt' }))
+        await act(async () =>
+            this.orchestratorSocket.receive({ contents: btoa('XDF:') })
+        )
+
+        assert.isEqualDeep(
+            {
+                tab: this.selectedTabName,
+                mode: screen
+                    .getByRole('radio', { name: 'Playback' })
+                    .getAttribute('aria-checked'),
+            },
+            { tab: 'Session', mode: 'true' },
+            'Did not play recording opened in Files on the Session tab!'
+        )
+    }
+
+    @test()
     protected static async selectsTheChosenTab() {
         render(<App />)
 

@@ -45,6 +45,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
     const [protocolFiles, setProtocolFiles] = useState<ProtocolFile[]>()
     const [listingError, setListingError] = useState<string>()
     const [selectedProtocolIndex, setSelectedProtocolIndex] = useState<number>()
+    const [recordingToPlay, setRecordingToPlay] = useState<File>()
     const [model, setModel] = useState<Model>(emptyModel)
 
     useEffect(() => {
@@ -70,6 +71,11 @@ const App: React.FC<AppProps> = (props: AppProps) => {
     const changeProtocolFiles = (
         change: (files: ProtocolFile[]) => ProtocolFile[]
     ) => setProtocolFiles((previous) => change(previous ?? []))
+
+    const playOnSessionTab = (recording: File) => {
+        setRecordingToPlay(recording)
+        setView('session')
+    }
 
     return (
         <main className="app">
@@ -107,6 +113,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                 <SessionView
                     downsampling={downsampling}
                     isDemo={isDemo}
+                    recordingToPlay={recordingToPlay}
                     protocolFiles={protocolFiles}
                     onProtocolFilesChange={changeProtocolFiles}
                 />
@@ -141,7 +148,7 @@ const App: React.FC<AppProps> = (props: AppProps) => {
                     id={panelIdOf('files')}
                     aria-labelledby={tabIdOf('files')}
                 >
-                    <FilesView />
+                    <FilesView onPlay={playOnSessionTab} />
                 </div>
             )}
             {view === 'demo' && (
