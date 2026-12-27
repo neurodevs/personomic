@@ -1902,6 +1902,11 @@ input.event-markers__name,
   outline: none;
 }
 
+.connect-devices__stop-progress {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
 .connect-devices__error {
   color: #e5484d;
   font-size: 12px;
@@ -2225,6 +2230,20 @@ input.event-markers__name,
   gap: 20px;
   margin: -6px 0 2px;
   cursor: default;
+}
+
+.stream-monitor--ending .stream-monitor__device-streams {
+  overflow: hidden;
+  pointer-events: none;
+  interpolate-size: allow-keywords;
+  animation: session-ending 250ms ease-in 150ms forwards;
+}
+
+@keyframes session-ending {
+  to {
+    height: 0;
+    opacity: 0;
+  }
 }
 
 .stream-monitor__device-streams[hidden] {
@@ -2672,6 +2691,10 @@ input.event-markers__name,
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .stream-monitor--ending .stream-monitor__device-streams {
+    animation: none;
+  }
+
   .stream-monitor__device-status--connecting,
   .stream-monitor__device-status--reconnecting,
   .stream-monitor__device-status--resuming,

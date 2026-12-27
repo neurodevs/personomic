@@ -37,6 +37,7 @@ export const streamColors = [
 ] as const
 
 export const endedPlaybackColor = '#5f6878'
+export const endedSessionColor = '#e5484d'
 
 export interface StreamMonitorProps {
     deviceNames: string[]
@@ -55,7 +56,7 @@ export interface StreamMonitorProps {
     downsampling?: Downsampling
     isBeforeConnect?: boolean
     isConnecting?: boolean
-    isStopping?: boolean
+    isEnding?: boolean
     isRecording?: boolean
     xdfHeader?: DescElement[]
     identifiers?: Record<string, DeviceIdentifier>
@@ -98,7 +99,7 @@ const StreamMonitor: React.FC<StreamMonitorProps> = (
         onRemoveDevice,
         isBeforeConnect = false,
         isConnecting = false,
-        isStopping = false,
+        isEnding = false,
         isRecording = false,
         xdfHeader,
         identifiers = {},
@@ -213,6 +214,9 @@ const StreamMonitor: React.FC<StreamMonitorProps> = (
 
     const playbackSeekRef = useRef(playbackSeek)
     playbackSeekRef.current = playbackSeek
+
+    const isEndingRef = useRef(isEnding)
+    isEndingRef.current = isEnding
 
     const scheduleFrameRef = useRef<() => void>(undefined)
 
@@ -632,6 +636,10 @@ const StreamMonitor: React.FC<StreamMonitorProps> = (
             )
 
             socket.onmessage = (event) => {
+                if (isEndingRef.current) {
+                    return
+                }
+
                 setGatewayDevices(JSON.parse(event.data).devices)
                 setIsGatewayConnected(true)
             }
@@ -664,8 +672,8 @@ const StreamMonitor: React.FC<StreamMonitorProps> = (
         devices.map((device) => [
             device.key,
             statusWhile(
-                { isConnecting, isStopping },
-                isReportingDevices
+                isConnecting,
+                isReportingDevices && !isEnding
                     ? deviceStatusFor(device, reportedDevices)
                     : 'disconnected'
             ),
@@ -718,8 +726,7 @@ const StreamMonitor: React.FC<StreamMonitorProps> = (
     )
     const contactReadings = Object.values(contactByKey).flat()
     const isCheckingContact = contactReadings.length > 0
-    const isSessionRunning =
-        !recording && !isBeforeConnect && !isConnecting && !isStopping
+    const isSessionRunning = !recording && !isBeforeConnect && !isConnecting
     const steadyStreams = isSessionRunning
         ? devices.flatMap(({ label, streams }) =>
               streams
@@ -741,7 +748,10 @@ const StreamMonitor: React.FC<StreamMonitorProps> = (
     const isContactGood = contactReadings.every(({ level }) => level === 'good')
 
     return (
-        <div className="stream-monitor" data-testid="stream-monitor">
+        <div
+            className={`stream-monitor${isEnding ? ' stream-monitor--ending' : ''}`}
+            data-testid="stream-monitor"
+        >
             {steadyStreams.length > 0 && (
                 <MissingDataAlert streams={steadyStreams} />
             )}
@@ -754,14 +764,14 @@ const StreamMonitor: React.FC<StreamMonitorProps> = (
                     <span>
                         {isConnecting
                             ? 'Connecting…'
-                            : isStopping
-                              ? 'Stopping…'
+                            : isEnding
+                              ? 'Stopped.'
                               : contactAdviceFor(contactReadings)}
                     </span>
                     <button
                         type="button"
                         className="connect-devices__button"
-                        disabled={isConnecting || isStopping}
+                        disabled={isConnecting || isEnding}
                         onClick={beginWithFreshGraphs}
                     >
                         {isContactGood ? 'Begin' : 'Begin anyway'}
@@ -869,13 +879,15 @@ const StreamMonitor: React.FC<StreamMonitorProps> = (
                                         stream.downsampling ?? downsampling
                                     }
                                     color={
-                                        isPlaybackFinished
-                                            ? endedPlaybackColor
-                                            : streamColors[
-                                                  streamNames.indexOf(
-                                                      stream.name
-                                                  )
-                                              ]
+                                        isEnding
+                                            ? endedSessionColor
+                                            : isPlaybackFinished
+                                              ? endedPlaybackColor
+                                              : streamColors[
+                                                    streamNames.indexOf(
+                                                        stream.name
+                                                    )
+                                                ]
                                     }
                                     {...dataByPort[stream.wssPort]}
                                     windowSeconds={
@@ -1287,16 +1299,10 @@ function haveSameKeys(first: object, second: object) {
 }
 
 function statusWhile(
-    session: { isConnecting: boolean; isStopping: boolean },
+    isConnecting: boolean,
     reported: DeviceStatus
 ): DeviceStatus {
-    if (session.isStopping) {
-        return reported === 'disconnected' ? reported : 'disconnecting'
-    }
-
-    return session.isConnecting && reported === 'disconnected'
-        ? 'connecting'
-        : reported
+    return isConnecting && reported === 'disconnected' ? 'connecting' : reported
 }
 
 function identifiersReportedBy(

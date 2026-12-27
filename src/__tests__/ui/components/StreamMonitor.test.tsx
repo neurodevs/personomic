@@ -19,6 +19,7 @@ import StreamMonitor, {
     setStreamPlotComponent,
     setWebSocketComponent,
     endedPlaybackColor,
+    endedSessionColor,
     StreamData,
     streamColors,
     StreamMonitorProps,
@@ -1076,31 +1077,6 @@ export default class StreamMonitorTest extends AbstractPackageTest {
             this.deviceStatusOf(this.deviceName),
             expectedStatus,
             `Did not show device-reported ${expectedStatus} while connecting!`
-        )
-    }
-
-    @test('streaming device shows disconnecting', 'streaming', 'disconnecting')
-    @test('connected device shows disconnecting', 'connected', 'disconnecting')
-    @test(
-        'connecting device shows disconnecting',
-        'connecting',
-        'disconnecting'
-    )
-    @test('disconnecting device shows disconnecting', 'disconnecting')
-    @test('disconnected device shows disconnected', 'disconnected')
-    protected static async showsDisconnectingWhileStoppingUntilDisconnected(
-        state: string,
-        expectedStatus = state
-    ) {
-        this.setFakeStreamPlot()
-        await this.mount([this.deviceName], { isStopping: true })
-
-        this.receiveDeviceStatus(this.devicesFor(this.streams), state)
-
-        assert.isEqual(
-            this.deviceStatusOf(this.deviceName),
-            expectedStatus,
-            `Did not show ${expectedStatus} for ${state} device while stopping!`
         )
     }
 
@@ -4926,7 +4902,6 @@ export default class StreamMonitorTest extends AbstractPackageTest {
 
     @test('before connect', { isBeforeConnect: true })
     @test('while connecting', { isConnecting: true })
-    @test('while stopping', { isStopping: true })
     protected static async doesNotWarnAboutMissingDataOutsideASession(
         props: Partial<StreamMonitorProps>
     ) {
@@ -4964,8 +4939,33 @@ export default class StreamMonitorTest extends AbstractPackageTest {
         )
     }
 
+    @test()
+    protected static async keepsContactCheckWithBeginDisabledWhileEnding() {
+        this.setFakeStreamPlot()
+        const props = {
+            deviceNames: ['Muse 2'],
+            deviceStatusPort: this.deviceStatusPort,
+            onBegin: () => {},
+        }
+        const { rerender } = render(<StreamMonitor {...props} />)
+        this.reportStreamingMuse()
+
+        rerender(<StreamMonitor {...props} isBeforeConnect isEnding />)
+        this.receiveGatewayDevices([])
+
+        assert.isEqualDeep(
+            {
+                advice: this.contactAdvice,
+                isBeginDisabled: (this.beginButton as HTMLButtonElement)
+                    .disabled,
+                plots: passedStreamPlotProps.length,
+            },
+            { advice: 'Stopped.', isBeginDisabled: true, plots: 0 },
+            'Did not keep contact check with Begin disabled while ending!'
+        )
+    }
+
     @test('while connecting', { isConnecting: true }, 'Connecting…')
-    @test('while stopping', { isStopping: true }, 'Stopping…')
     protected static async showsContactCheckButDoesNotBegin(
         props: Partial<StreamMonitorProps>,
         advice: string
@@ -5154,6 +5154,39 @@ export default class StreamMonitorTest extends AbstractPackageTest {
     private static plotRendersFor(name: string) {
         return passedStreamPlotProps.filter((props) => props.name === name)
             .length
+    }
+
+    @test()
+    protected static async turnsRedAndKeepsGraphsWhileEnding() {
+        this.setFakeStreamPlot()
+        const { rerender } = await this.render()
+        const devices = this.devicesFor(this.streams)
+
+        rerender(
+            <StreamMonitor
+                deviceNames={devices.map(({ name }) => name)}
+                deviceStatusPort={this.deviceStatusPort}
+                isBeforeConnect
+                isEnding
+            />
+        )
+        this.receiveGatewayDevices([])
+
+        assert.isEqualDeep(
+            {
+                status: this.deviceStatusOf(this.deviceName),
+                colors: this.streams.map(
+                    ({ name }) => this.latestPlotPropsFor(name)?.color
+                ),
+                numStreams: screen.queryByText('2 streams') ? 2 : 0,
+            },
+            {
+                status: 'disconnected',
+                colors: [endedSessionColor, endedSessionColor],
+                numStreams: 2,
+            },
+            'Did not turn red and keep graphs while ending!'
+        )
     }
 
     private static passSeconds(seconds: number) {

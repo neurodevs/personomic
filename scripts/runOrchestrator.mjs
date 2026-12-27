@@ -77,6 +77,8 @@ const APPLESCRIPT_NOT_AUTHORIZED = '-1743'
 let orchestrator
 let sessionRequest
 let startCancellation
+let lastSavedRecordPath
+let stopInFlight
 let unfinishedStop
 let commandInFlight
 let directoryChoiceInFlight
@@ -189,7 +191,7 @@ async function showFolderPanel() {
 }
 
 async function revealRecording() {
-    const xdfRecordPath = sessionRequest?.xdfRecordPath
+    const xdfRecordPath = sessionRequest?.xdfRecordPath ?? lastSavedRecordPath
 
     if (!xdfRecordPath) {
         throw new Error('Nothing is being recorded right now.')
@@ -418,6 +420,8 @@ function fileStemFor(name) {
 }
 
 async function scan({ deviceNames = [] }) {
+    await stopInFlight?.catch(() => {})
+
     if (orchestrator) {
         return { scanned: {} }
     }
@@ -500,12 +504,14 @@ async function start(request) {
     try {
         return await startUnlessCancelled(request, xdfRecordPath, cancellation)
     } finally {
-        startCancellation = undefined
+        if (startCancellation === cancellation) {
+            startCancellation = undefined
+        }
     }
 }
 
 async function startUnlessCancelled(request, xdfRecordPath, cancellation) {
-    await waitForUnfinishedStop()
+    await waitForPreviousSessionToStop()
     throwIfCancelled(cancellation)
 
     const devices = await withDetectedModels(request.devices)
@@ -577,7 +583,15 @@ async function stopConnectedAfterCancel(starting) {
 async function cancelStart() {
     console.log('Cancelling Connect')
     startCancellation.isCancelled = true
-    await stop()
+
+    const stopping = stop()
+    const settled = Promise.allSettled([
+        stopInFlight,
+        commandInFlight,
+        stopping,
+    ])
+
+    await holdUpNextStartUntil(settled.then(() => stopping))
 }
 
 async function cleanUpFailedStart() {
@@ -591,10 +605,17 @@ async function cleanUpFailedStart() {
 async function stop() {
     console.log('Stopping')
 
-    const stopping = orchestrator?.stop()
+    const stoppingOrchestrator = orchestrator
+    const xdfRecordPath = sessionRequest?.xdfRecordPath
     orchestrator = undefined
     sessionRequest = undefined
     stopCheckingRecording()
+
+    // Saving the recording blocks this process, so tell the UI first.
+    forgetGatewayStatus()
+    await new Promise((resolve) => setImmediate(resolve))
+
+    const stopping = stoppingOrchestrator?.stop()
 
     if (!stopping || (await finishesInTime(stopping))) {
         forgetGatewayStatus()
@@ -609,6 +630,13 @@ async function stop() {
                 unfinishedStop = undefined
             })
     }
+
+    if (!xdfRecordPath || !existsSync(xdfRecordPath)) {
+        return {}
+    }
+
+    lastSavedRecordPath = xdfRecordPath
+    return { savedRecordPath: shownPathFor(xdfRecordPath) }
 }
 
 async function finishesInTime(stopping) {
@@ -618,7 +646,20 @@ async function finishesInTime(stopping) {
     ])
 }
 
-async function waitForUnfinishedStop() {
+function holdUpNextStartUntil(stopped) {
+    const held = stopped.finally(() => {
+        if (stopInFlight === held) {
+            stopInFlight = undefined
+        }
+    })
+    stopInFlight = held
+
+    return held
+}
+
+async function waitForPreviousSessionToStop() {
+    await stopInFlight?.catch(() => {})
+
     if (unfinishedStop) {
         console.log('Waiting for the previous session to finish stopping')
         await unfinishedStop
@@ -700,16 +741,24 @@ async function handle(message) {
         return {}
     }
 
-    if (commandInFlight) {
+    const isStartAfterStop =
+        command === 'start' &&
+        stopInFlight &&
+        (!startCancellation || startCancellation.isCancelled)
+
+    if (commandInFlight && !isStartAfterStop) {
         throw new Error('Busy with another command.')
     }
 
-    commandInFlight = run(command, request)
+    const running = run(command, request)
+    commandInFlight = running
 
     try {
-        return (await commandInFlight) ?? {}
+        return (await running) ?? {}
     } finally {
-        commandInFlight = undefined
+        if (commandInFlight === running) {
+            commandInFlight = undefined
+        }
     }
 }
 
@@ -717,7 +766,7 @@ async function run(command, request) {
     if (command === 'start') {
         return await start(request)
     } else if (command === 'stop') {
-        await stop()
+        return await holdUpNextStartUntil(stop())
     } else {
         throw new Error(`Unknown command: ${command}`)
     }
@@ -838,7 +887,11 @@ function followGatewayStatus() {
     let wasOpen = false
 
     gateway.on('open', () => (wasOpen = true))
-    gateway.on('message', (data) => relayDeviceStatus(data.toString()))
+    gateway.on('message', (data) => {
+        if (!stopInFlight && !unfinishedStop) {
+            relayDeviceStatus(data.toString())
+        }
+    })
     gateway.on('error', () => {})
     gateway.on('close', () => {
         if (wasOpen) {
@@ -869,7 +922,7 @@ process.on('SIGINT', () => {
     isExiting = true
     console.log('Stopping before exiting. Press Ctrl+C again to exit now.')
 
-    stop()
-        .catch((err) => console.error(err))
-        .finally(() => process.exit(0))
+    finishesInTime(Promise.allSettled([stopInFlight, stop()])).finally(() =>
+        process.exit(0)
+    )
 })

@@ -11,6 +11,7 @@ import {
 import React, { useState } from 'react'
 
 import FakeFrameScheduler from '../../../testDoubles/FrameScheduler/FakeFrameScheduler'
+import FakeRetryTimer from '../../../testDoubles/RetryTimer/FakeRetryTimer'
 import FakeSpeaker from '../../../testDoubles/Speaker/FakeSpeaker'
 import FakeStreamPlot, {
     passedStreamPlotProps,
@@ -26,6 +27,7 @@ import { ScannedIdentifier } from '../../../ui/components/IdentifierInput'
 import StreamMonitor, {
     setClock,
     setFrameScheduler,
+    setRetryTimer,
     setStreamPlotComponent,
     setWebSocketComponent,
 } from '../../../ui/components/StreamMonitor'
@@ -56,6 +58,8 @@ export default class SessionViewTest extends AbstractPackageTest {
         setStreamMonitorComponent(FakeStreamMonitor)
         setWebSocketComponent(FakeWebSocket as any)
         FakeWebSocket.resetTestDouble()
+        setRetryTimer(FakeRetryTimer)
+        FakeRetryTimer.resetTestDouble()
 
         setNow(() => new Date(2026, 9, 7, 14, 32, 5))
 
@@ -1413,24 +1417,6 @@ export default class SessionViewTest extends AbstractPackageTest {
     }
 
     @test()
-    protected static async tellsMonitorItIsStoppingUntilOrchestratorReplies() {
-        this.renderWithMuse()
-        this.connect()
-
-        const beforeClick = lastStreamMonitorProps?.isStopping
-        this.clickStop()
-        const whileWaiting = lastStreamMonitorProps?.isStopping
-
-        act(() => this.orchestratorSocket.receive({}))
-
-        assert.isEqualDeep(
-            [beforeClick, whileWaiting, lastStreamMonitorProps?.isStopping],
-            [false, true, false],
-            'Did not tell monitor it is stopping until orchestrator replied!'
-        )
-    }
-
-    @test()
     protected static async tellsMonitorItIsConnectingUntilOrchestratorReplies() {
         this.renderWithMuse()
 
@@ -1598,21 +1584,72 @@ export default class SessionViewTest extends AbstractPackageTest {
     }
 
     @test()
-    protected static async showsStoppingOnceConnectingIsCancelled() {
+    protected static async unlocksAsSoonAsConnectingIsCancelled() {
         this.renderWithMuse()
 
         this.clickConnect()
         this.clickCancel()
+        const progress = this.stopProgress
+        act(() => this.orchestratorSocket.receive({}))
 
         assert.isEqualDeep(
-            { ...this.lockState, cancel: this.cancelButtonState },
             {
-                isLocked: true,
-                isAddBiosensorButtonShown: false,
-                button: { text: 'Stopping…', isDisabled: true },
-                cancel: undefined,
+                ...this.lockState,
+                cancel: this.cancelButtonState,
+                isEnding: lastStreamMonitorProps?.isEnding,
+                progress,
+                onceCancelled: this.stopProgress,
             },
-            'Did not show stopping once connecting was cancelled!'
+            {
+                isLocked: false,
+                isAddBiosensorButtonShown: true,
+                button: { text: 'Connect', isDisabled: false },
+                cancel: undefined,
+                isEnding: true,
+                progress: 'Cancelling…',
+                onceCancelled: undefined,
+            },
+            'Did not unlock as soon as connecting was cancelled!'
+        )
+    }
+
+    @test()
+    protected static async ignoresCancelledStartWhileConnectingAgain() {
+        this.renderWithMuse()
+        this.clickConnect()
+        const cancelledSocket = this.orchestratorSocket
+        this.clickCancel()
+
+        this.clickConnect()
+        act(() =>
+            cancelledSocket.receive({ error: 'Connecting was cancelled.' })
+        )
+
+        assert.isEqualDeep(
+            {
+                button: this.sessionButtonState.text,
+                alert: screen.queryByRole('alert'),
+            },
+            { button: 'Connecting…', alert: null },
+            'Did not ignore cancelled start while connecting again!'
+        )
+    }
+
+    @test()
+    protected static async showsProgressOfLatestStopOnly() {
+        this.renderWithMuse()
+        this.connect()
+        this.clickStop()
+        const firstSocket = this.orchestratorSocket
+        this.clickConnect()
+        this.clickCancel()
+
+        act(() => firstSocket.receive({}))
+
+        assert.isEqual(
+            this.stopProgress,
+            'Cancelling…',
+            'Did not keep showing progress of latest stop!'
         )
     }
 
@@ -1630,7 +1667,7 @@ export default class SessionViewTest extends AbstractPackageTest {
                 button: this.sessionButtonState,
                 alert: screen.queryByRole('alert'),
             },
-            { button: { text: 'Stopping…', isDisabled: true }, alert: null },
+            { button: { text: 'Connect', isDisabled: false }, alert: null },
             'Did not ignore reply to cancelled start!'
         )
     }
@@ -1709,21 +1746,205 @@ export default class SessionViewTest extends AbstractPackageTest {
     }
 
     @test()
-    protected static async staysLockedWhileStopping() {
+    protected static async unlocksAsSoonAsStopIsClicked() {
         this.renderWithMuse()
-
         this.connect()
+
+        const numMountsWhileStreaming = numStreamMonitorMounts
         this.clickStop()
 
         assert.isEqualDeep(
-            this.lockState,
             {
-                isLocked: true,
-                isAddBiosensorButtonShown: false,
-                button: { text: 'Stopping…', isDisabled: true },
+                ...this.lockState,
+                isEnding: lastStreamMonitorProps?.isEnding,
+                numResets: numStreamMonitorMounts - numMountsWhileStreaming,
             },
-            'Did not stay locked while stopping!'
+            {
+                isEnding: true,
+                isLocked: false,
+                isAddBiosensorButtonShown: true,
+                button: { text: 'Connect', isDisabled: false },
+                numResets: 0,
+            },
+            'Did not unlock as soon as stop was clicked!'
         )
+    }
+
+    @test('with a recording', '/data/a.xdf', 'Saving recording…')
+    @test('without a recording', undefined, 'Disconnecting…')
+    protected static async saysWhatIsStillGoingOnUntilStopped(
+        xdfRecordPath: string | undefined,
+        expected: string
+    ) {
+        this.renderWithMuse()
+        this.clickConnect()
+        act(() => this.orchestratorSocket.receive({ xdfRecordPath }))
+
+        this.clickStop()
+        const whileStopping = this.stopProgress
+        act(() => this.orchestratorSocket.receive({}))
+
+        assert.isEqualDeep(
+            { whileStopping, onceStopped: this.stopProgress },
+            { whileStopping: expected, onceStopped: undefined },
+            'Did not say what is still going on until stopped!'
+        )
+    }
+
+    @test('when stopped', (socket: FakeWebSocket) => socket.receive({}))
+    @test('when unreachable', (socket: FakeWebSocket) =>
+        socket.dropConnection())
+    protected static async keepsNextSessionWhenPreviousOneFinishesStopping(
+        finish: (socket: FakeWebSocket) => void
+    ) {
+        this.renderWithMuse()
+        this.connect()
+        this.clickStop()
+        const stopSocket = this.orchestratorSocket
+
+        this.clickConnect()
+        const startSocket = this.orchestratorSocket
+        act(() => finish(stopSocket))
+        const whileConnecting = this.sessionButtonState.text
+        act(() => startSocket.receive({ xdfRecordPath: '/data/b.xdf' }))
+
+        assert.isEqualDeep(
+            {
+                whileConnecting,
+                afterwards: this.sessionButtonState.text,
+                isRecordingShown: this.isRecordingShownFor('/data/b.xdf'),
+            },
+            {
+                whileConnecting: 'Connecting…',
+                afterwards: 'Stop',
+                isRecordingShown: true,
+            },
+            'Did not keep next session when previous one finished stopping!'
+        )
+    }
+
+    @test()
+    protected static async endsTransitionEarlyWhenConnectingAgain() {
+        this.renderWithMuse()
+        this.connect()
+        const numMountsWhileStreaming = numStreamMonitorMounts
+        this.clickStop()
+
+        this.clickConnect()
+
+        assert.isEqualDeep(
+            {
+                isEnding: lastStreamMonitorProps?.isEnding,
+                numResets: numStreamMonitorMounts - numMountsWhileStreaming,
+                numTimers: FakeRetryTimer.pending.length,
+            },
+            { isEnding: false, numResets: 1, numTimers: 0 },
+            'Did not end transition early when connecting again!'
+        )
+    }
+
+    @test()
+    protected static async keepsCheckingSensorsDuringTransition() {
+        this.renderWithMuse()
+        this.connect()
+        this.clickStop()
+        const duringTransition = Boolean(lastStreamMonitorProps?.onBegin)
+        this.finishEnding()
+
+        assert.isEqualDeep(
+            [duringTransition, Boolean(lastStreamMonitorProps?.onBegin)],
+            [true, false],
+            'Did not keep checking sensors only during transition!'
+        )
+    }
+
+    @test()
+    protected static async showsWhereRecordingWasSavedFor30Seconds() {
+        this.stopWithSavedRecording()
+        this.finishEnding()
+
+        const whileShown = this.isRecordingShownFor('/data/a.xdf')
+        const { delaysMs } = FakeRetryTimer
+        act(() => FakeRetryTimer.runPending())
+
+        assert.isEqualDeep(
+            {
+                whileShown,
+                delayMs: delaysMs.at(-1),
+                afterwards: this.isRecordingShownFor('/data/a.xdf'),
+            },
+            { whileShown: true, delayMs: 30_000, afterwards: false },
+            'Did not show where recording was saved for 30 seconds!'
+        )
+    }
+
+    @test()
+    protected static async revealsSavedRecordingOnClick() {
+        this.stopWithSavedRecording()
+
+        fireEvent.click(screen.getByRole('button', { name: '/data/a.xdf' }))
+        act(() => this.orchestratorSocket.open())
+
+        assert.isEqualDeep(
+            this.lastSentMessage,
+            { command: 'revealRecording' },
+            'Did not reveal saved recording on click!'
+        )
+    }
+
+    @test()
+    protected static async hidesSavedRecordingOnNextConnect() {
+        this.stopWithSavedRecording()
+        this.clickConnect()
+
+        assert.isFalse(
+            this.isRecordingShownFor('/data/a.xdf'),
+            'Did not hide saved recording on next connect!'
+        )
+    }
+
+    @test()
+    protected static async doesNotShowPreviousRecordingDuringNextSession() {
+        this.renderWithMuse()
+        this.connect()
+        this.clickStop()
+        const stopSocket = this.orchestratorSocket
+        this.connect()
+
+        act(() => stopSocket.receive({ savedRecordPath: '/data/a.xdf' }))
+        const duringNext = this.isRecordingShownFor('/data/a.xdf')
+        this.clickStop()
+
+        assert.isEqualDeep(
+            [duringNext, this.isRecordingShownFor('/data/a.xdf')],
+            [false, false],
+            'Showed previous recording during next session!'
+        )
+    }
+
+    private static stopWithSavedRecording() {
+        this.renderWithMuse()
+        this.clickConnect()
+        act(() =>
+            this.orchestratorSocket.receive({ xdfRecordPath: '/data/a.xdf' })
+        )
+        this.clickStop()
+        act(() =>
+            this.orchestratorSocket.receive({ savedRecordPath: '/data/a.xdf' })
+        )
+    }
+
+    private static finishEnding() {
+        const ending = FakeRetryTimer.pending.find(
+            ({ delayMs }) => delayMs === 400
+        )
+        act(() => ending?.callback())
+    }
+
+    private static get stopProgress() {
+        return screen.queryByText(
+            /^(Saving recording|Disconnecting|Cancelling)…$/
+        )?.textContent
     }
 
     @test()
@@ -2402,6 +2623,7 @@ export default class SessionViewTest extends AbstractPackageTest {
         this.connect()
         const numMountsWhileStreaming = numStreamMonitorMounts
         this.clickStop()
+        this.finishEnding()
         act(() => this.orchestratorSocket.receive({}))
 
         assert.isEqual(
@@ -2418,6 +2640,7 @@ export default class SessionViewTest extends AbstractPackageTest {
         this.connect()
         const numMountsWhileStreaming = numStreamMonitorMounts
         this.clickStop()
+        this.finishEnding()
         act(() => this.orchestratorSocket.receive({ error: 'Still busy' }))
 
         assert.isEqual(
@@ -2434,6 +2657,7 @@ export default class SessionViewTest extends AbstractPackageTest {
         this.connect()
         const numMountsWhileStreaming = numStreamMonitorMounts
         this.clickStop()
+        this.finishEnding()
         act(() => this.orchestratorSocket.dropConnection())
 
         assert.isEqual(
@@ -5568,15 +5792,15 @@ export default class SessionViewTest extends AbstractPackageTest {
     }
 
     @test()
-    protected static async keepsCheckingSensorsWhileStopping() {
+    protected static async keepsCheckingSensorsWhileCancelling() {
         this.renderWithMuse()
-        this.connect()
+        this.clickConnect()
 
-        this.clickStop()
+        this.clickCancel()
 
         assert.isTruthy(
             lastStreamMonitorProps?.onBegin,
-            'Did not keep checking sensors while stopping!'
+            'Did not keep checking sensors while cancelling!'
         )
     }
 

@@ -26,6 +26,7 @@ import RecordXdfControls, {
 import StreamMonitor, {
     PlaybackProgress,
     PlaybackSeek,
+    retryTimer,
     StreamOptions,
 } from '../components/StreamMonitor'
 import { Downsampling } from '../components/StreamPlot'
@@ -79,6 +80,10 @@ const chooseRecordingMessage = 'Choose an XDF recording to see its biosensors.'
 
 const intermittentWindowSeconds = 120
 
+// As long as the fade in styles.css.
+const endingMs = 400
+const savedRecordPathShownMs = 30_000
+
 const windowSecondsByDevice: Record<string, number> = {
     'Govee Thermohygrometer H5074': intermittentWindowSeconds,
 }
@@ -94,7 +99,6 @@ const sessionButtonLabels: Record<SessionState, string> = {
     unlocked: 'Connect',
     connecting: 'Connecting…',
     locked: 'Stop',
-    stopping: 'Stopping…',
     playing: 'Stop',
 }
 
@@ -126,6 +130,9 @@ const SessionView: React.FC<SessionViewProps> = (props: SessionViewProps) => {
     const [xdfHeaderInfo, setXdfHeaderInfo] = useState<XdfHeaderInfo>()
     const [session, setSession] = useState<SessionState>('unlocked')
     const [sessionError, setSessionError] = useState<string>()
+    const [stopProgress, setStopProgress] = useState<string>()
+    const [isEnding, setIsEnding] = useState(false)
+    const [savedRecordPath, setSavedRecordPath] = useState<string>()
     const [isCheckingSensors, setIsCheckingSensors] = useState(false)
     const [numMonitorResets, setNumMonitorResets] = useState(0)
     const [reportedIdentifiers, setReportedIdentifiers] = useState<
@@ -156,7 +163,8 @@ const SessionView: React.FC<SessionViewProps> = (props: SessionViewProps) => {
     const isLive = mode === 'live'
     const isChoosingRecording = mode === 'playback' && !isPlaying
     const recordingPicker = useRef<RecordingPicker>(null)
-    const isStartCancelledRef = useRef(false)
+    const latestStartRef = useRef<StartAttempt>({ isCancelled: false })
+    const latestStopRef = useRef<object>(undefined)
     const monitoredNames = isChoosingRecording
         ? []
         : devices.map(({ name }) => name)
@@ -211,6 +219,32 @@ const SessionView: React.FC<SessionViewProps> = (props: SessionViewProps) => {
     )
 
     const resetMonitor = () => setNumMonitorResets((previous) => previous + 1)
+
+    const finishEnding = () => {
+        setIsEnding(false)
+        resetMonitor()
+    }
+
+    useEffect(() => {
+        if (!isEnding) {
+            return undefined
+        }
+
+        const id = retryTimer.set(finishEnding, endingMs)
+        return () => retryTimer.clear(id)
+    }, [isEnding])
+
+    useEffect(() => {
+        if (!savedRecordPath) {
+            return undefined
+        }
+
+        const id = retryTimer.set(
+            () => setSavedRecordPath(undefined),
+            savedRecordPathShownMs
+        )
+        return () => retryTimer.clear(id)
+    }, [savedRecordPath])
 
     const {
         deviceNames,
@@ -388,15 +422,21 @@ const SessionView: React.FC<SessionViewProps> = (props: SessionViewProps) => {
             return
         }
 
+        if (isEnding) {
+            finishEnding()
+        }
+
         const startedAt = now()
+        const attempt: StartAttempt = { isCancelled: false }
 
         rememberIdentifiersOf(deviceRequests)
         setReportedIdentifiers({})
-        isStartCancelledRef.current = false
+        latestStartRef.current = attempt
         setSession('connecting')
         setIsCheckingSensors(true)
         setSessionError(undefined)
         setRecordStartedAt(startedAt)
+        setSavedRecordPath(undefined)
 
         sendToOrchestrator<OrchestratorReply>(
             {
@@ -416,7 +456,7 @@ const SessionView: React.FC<SessionViewProps> = (props: SessionViewProps) => {
             },
             {
                 onReply: ({ error, devices, xdfRecordPath, xdfHeaderInfo }) => {
-                    if (isStartCancelledRef.current) {
+                    if (attempt.isCancelled) {
                         return
                     }
 
@@ -434,7 +474,7 @@ const SessionView: React.FC<SessionViewProps> = (props: SessionViewProps) => {
                     }
                 },
                 onUnreachable: () => {
-                    if (isStartCancelledRef.current) {
+                    if (attempt.isCancelled) {
                         return
                     }
 
@@ -446,31 +486,53 @@ const SessionView: React.FC<SessionViewProps> = (props: SessionViewProps) => {
     }
 
     const cancelConnecting = () => {
-        isStartCancelledRef.current = true
-        stopSession()
+        latestStartRef.current.isCancelled = true
+        stopInBackground('Cancelling…')
     }
 
-    const stopSession = () => {
-        setSession('stopping')
+    const stopSession = () =>
+        stopInBackground(
+            xdfRecordPath && !isDemo ? 'Saving recording…' : 'Disconnecting…'
+        )
+
+    const stopInBackground = (progress: string) => {
+        const stop = {}
+        latestStopRef.current = stop
+
+        setStopProgress(progress)
+        setSavedRecordPath(undefined)
+        unlockSession()
+        setIsEnding(true)
+
+        stopOrchestrator((error, savedRecordPath) => {
+            if (latestStopRef.current === stop) {
+                setStopProgress(undefined)
+                setSavedRecordPath(savedRecordPath)
+            }
+
+            if (error) {
+                setSessionError(error)
+            }
+        })
+    }
+
+    const unlockSession = () => {
+        setXdfRecordPath(undefined)
+        setXdfHeaderInfo(undefined)
+        setSession('unlocked')
+    }
+
+    const stopOrchestrator = (
+        onStopped: (error?: string, savedRecordPath?: string) => void
+    ) => {
         setSessionError(undefined)
 
         sendToOrchestrator<OrchestratorReply>(
             { command: 'stop' },
             {
-                onReply: ({ error }) => {
-                    setSessionError(error)
-                    setXdfRecordPath(undefined)
-                    setXdfHeaderInfo(undefined)
-                    setSession('unlocked')
-                    resetMonitor()
-                },
-                onUnreachable: () => {
-                    setSessionError(orchestratorUnreachableMessage)
-                    setXdfRecordPath(undefined)
-                    setXdfHeaderInfo(undefined)
-                    setSession('unlocked')
-                    resetMonitor()
-                },
+                onReply: ({ error, savedRecordPath }) =>
+                    onStopped(error, savedRecordPath),
+                onUnreachable: () => onStopped(orchestratorUnreachableMessage),
             }
         )
     }
@@ -574,9 +636,7 @@ const SessionView: React.FC<SessionViewProps> = (props: SessionViewProps) => {
                         type="button"
                         className="connect-devices__button"
                         disabled={
-                            session === 'connecting' ||
-                            session === 'stopping' ||
-                            deviceNames.length === 0
+                            session === 'connecting' || deviceNames.length === 0
                         }
                         onClick={isLocked ? endSession : connectDevices}
                     >
@@ -721,6 +781,27 @@ const SessionView: React.FC<SessionViewProps> = (props: SessionViewProps) => {
                         <RecordXdfControls {...recordControls} />
                     </ControlGroup>
                 )}
+                {stopProgress && (
+                    <span
+                        className="connect-devices__stop-progress"
+                        role="status"
+                    >
+                        {stopProgress}
+                    </span>
+                )}
+                {savedRecordPath && !isLocked && (
+                    <span className="connect-devices__recording" role="status">
+                        Saved to{' '}
+                        <button
+                            type="button"
+                            className="connect-devices__recording-path"
+                            title="Show in Finder"
+                            onClick={revealRecording}
+                        >
+                            {savedRecordPath}
+                        </button>
+                    </span>
+                )}
                 {sessionError && (
                     <span className="connect-devices__error" role="alert">
                         {sessionError}
@@ -785,12 +866,13 @@ const SessionView: React.FC<SessionViewProps> = (props: SessionViewProps) => {
                             windowSecondsByDevice={windowSecondsByDevice}
                             isBeforeConnect={!isLocked}
                             onBegin={
-                                isLocked && !isPlaying && isCheckingSensors
+                                ((isLocked && !isPlaying) || isEnding) &&
+                                isCheckingSensors
                                     ? () => setIsCheckingSensors(false)
                                     : undefined
                             }
                             isConnecting={session === 'connecting'}
-                            isStopping={session === 'stopping'}
+                            isEnding={isEnding}
                             isRecording={isRecordEnabled}
                             xdfHeader={headerOf(xdfHeaderInfo)}
                             identifiers={identifiers}
@@ -881,8 +963,11 @@ const ControlGroup: React.FC<ControlGroupProps> = ({
 
 type SessionMode = 'live' | 'playback'
 
-type SessionState =
-    'unlocked' | 'connecting' | 'locked' | 'stopping' | 'playing'
+type SessionState = 'unlocked' | 'connecting' | 'locked' | 'playing'
+
+interface StartAttempt {
+    isCancelled: boolean
+}
 
 interface PlayingRecording {
     fileName: string
@@ -973,6 +1058,7 @@ function nameOfDevicesWithoutOwnIdentifier(requests: DeviceRequest[]) {
 
 type OrchestratorReply = Partial<RunningSession> & {
     directory?: string
+    savedRecordPath?: string
 }
 
 interface RunningSession {
