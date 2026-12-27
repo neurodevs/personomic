@@ -26,6 +26,7 @@ import trash from 'trash'
 import { WebSocket, WebSocketServer } from 'ws'
 
 import followRecordedStreams from '../src/functions/followRecordedStreams.ts'
+import keepAwake from '../src/functions/keepAwake.ts'
 
 const COMMAND_PORT = 8763
 const DEVICE_STATUS_PORT = 8764
@@ -62,6 +63,9 @@ const USB_DEVICES = new Set(['Cognionics Quick-20r', 'OpenBCI Cyton'])
 const BLE_SCAN_MS = 5000
 const STOP_TIMEOUT_MS = 10000
 
+const MAY_SLEEP_WARNING =
+    'This computer may go to sleep during the session. Turn off automatic sleep in its settings.'
+
 const SAY_VOICE_LINE = /^(.+?)\s+[a-z]{2,3}_[A-Za-z0-9]+\s+#/
 
 const PROTOCOLS_DIRECTORY = '~/Personomic/Protocols'
@@ -77,6 +81,7 @@ const APPLESCRIPT_NOT_AUTHORIZED = '-1743'
 
 let orchestrator
 let sessionRequest
+let stayingAwakeForSession
 let startCancellation
 let lastSavedRecordPath
 let stopInFlight
@@ -519,9 +524,23 @@ async function start(request) {
 
     const cancellation = { isCancelled: false }
     startCancellation = cancellation
+    const stayingAwake = keepAwake()
 
     try {
-        return await startUnlessCancelled(request, xdfRecordPath, cancellation)
+        const started = await startUnlessCancelled(
+            request,
+            xdfRecordPath,
+            cancellation
+        )
+        stayingAwakeForSession = stayingAwake
+
+        return {
+            ...started,
+            ...(!stayingAwake.isAwake() && { warning: MAY_SLEEP_WARNING }),
+        }
+    } catch (err) {
+        stayingAwake.stop()
+        throw err
     } finally {
         if (startCancellation === cancellation) {
             startCancellation = undefined
@@ -626,6 +645,8 @@ async function stop() {
 
     const stoppingOrchestrator = orchestrator
     const xdfRecordPath = sessionRequest?.xdfRecordPath
+    const stayingAwake = stayingAwakeForSession
+    stayingAwakeForSession = undefined
     orchestrator = undefined
     sessionRequest = undefined
     stopCheckingRecording()
@@ -635,6 +656,7 @@ async function stop() {
     await new Promise((resolve) => setImmediate(resolve))
 
     const stopping = stoppingOrchestrator?.stop()
+    void Promise.allSettled([stopping]).then(() => stayingAwake?.stop())
 
     if (!stopping || (await finishesInTime(stopping))) {
         forgetGatewayStatus()

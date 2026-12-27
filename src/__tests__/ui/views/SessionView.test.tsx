@@ -1904,6 +1904,24 @@ export default class SessionViewTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async warnsDuringSessionWhenComputerMayGoToSleep() {
+        this.renderWithMuse()
+        this.clickConnect()
+        act(() =>
+            this.orchestratorSocket.receive({ warning: 'It may go to sleep.' })
+        )
+
+        assert.isEqualDeep(
+            {
+                warning: screen.queryByRole('alert')?.textContent,
+                button: this.sessionButton.textContent,
+            },
+            { warning: 'It may go to sleep.', button: 'Stop' },
+            'Did not warn during session that computer may go to sleep!'
+        )
+    }
+
+    @test()
     protected static async deletesSavedRecordingAndHidesItsPath() {
         this.stopWithSavedRecording()
         this.clickDeleteRecording()

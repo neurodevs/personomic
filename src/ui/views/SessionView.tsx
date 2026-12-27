@@ -462,7 +462,13 @@ const SessionView: React.FC<SessionViewProps> = (props: SessionViewProps) => {
                 }),
             },
             {
-                onReply: ({ error, devices, xdfRecordPath, xdfHeaderInfo }) => {
+                onReply: ({
+                    error,
+                    warning,
+                    devices,
+                    xdfRecordPath,
+                    xdfHeaderInfo,
+                }) => {
                     if (attempt.isCancelled) {
                         return
                     }
@@ -471,7 +477,7 @@ const SessionView: React.FC<SessionViewProps> = (props: SessionViewProps) => {
                         setDevices(selectedFrom(devices))
                     }
 
-                    setSessionError(error)
+                    setSessionError(error ?? warning)
                     setXdfRecordPath(xdfRecordPath)
                     setXdfHeaderInfo(xdfHeaderInfo)
                     setSession(error ? 'unlocked' : 'locked')
@@ -1063,6 +1069,7 @@ function nameOfDevicesWithoutOwnIdentifier(requests: DeviceRequest[]) {
 type OrchestratorReply = Partial<RunningSession> & {
     directory?: string
     savedRecordPath?: string
+    warning?: string
 }
 
 interface RunningSession {
