@@ -1351,6 +1351,8 @@ function recordingSpanOf(recording: Recording) {
     }
 }
 
+const minLoopSeconds = 1
+
 function playbackOf(
     recording: Recording,
     clockMs: number,
@@ -1361,8 +1363,10 @@ function playbackOf(
     const { start: recordingStart, end: recordingEnd } =
         recordingSpanOf(recording)
     const totalSeconds = Math.floor(recordingEnd - recordingStart)
-    const loopSeconds =
-        recordingEnd - recordingStart + shortestSampleIntervalOf(streams)
+    const loopSeconds = Math.max(
+        recordingEnd - recordingStart + shortestSampleIntervalOf(streams),
+        minLoopSeconds
+    )
     let startedAtMs = clockMs
     let lastClockMs = clockMs
     let pacedMs = clockMs

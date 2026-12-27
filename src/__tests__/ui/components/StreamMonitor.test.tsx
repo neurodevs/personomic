@@ -4429,6 +4429,45 @@ export default class StreamMonitorTest extends AbstractPackageTest {
         assert.isEqual(numEnds, 0, 'Ended while looping!')
     }
 
+    @test('one moment', [100])
+    @test('almost one moment', [100, 100.000001])
+    protected static async loopsRecordingsWithoutDurationOnceASecond(
+        timestamps: number[]
+    ) {
+        const [device] = this.recording.devices
+        const samples = timestamps.map(() => 7)
+
+        await this.play(
+            {
+                devices: [
+                    {
+                        ...device,
+                        streams: [
+                            {
+                                type: this.streams[0].name,
+                                channelNames: ['A'],
+                                sampleRateHz: 0,
+                                samples,
+                                timestamps,
+                            },
+                        ],
+                    },
+                ],
+            },
+            { isPlaybackLooping: true, windowSeconds: 10 }
+        )
+
+        await this.runFrame()
+        this.nowMs = 2500
+        await this.runFrame()
+
+        assert.isEqual(
+            this.latestPlotPropsFor(this.streams[0].name)?.timestamps?.length,
+            3 * timestamps.length,
+            'Did not loop recording without duration once a second!'
+        )
+    }
+
     @test()
     protected static async endsOnceLoopingIsTurnedOff() {
         let numEnds = 0
