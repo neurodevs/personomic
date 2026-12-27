@@ -27,6 +27,7 @@ import { WebSocket, WebSocketServer } from 'ws'
 
 import followRecordedStreams from '../src/functions/followRecordedStreams.ts'
 import keepAwake from '../src/functions/keepAwake.ts'
+import reportOnRecording from '../src/functions/reportOnRecording.ts'
 
 const COMMAND_PORT = 8763
 const DEVICE_STATUS_PORT = 8764
@@ -647,6 +648,7 @@ async function stop() {
     const xdfRecordPath = sessionRequest?.xdfRecordPath
     const stayingAwake = stayingAwakeForSession
     stayingAwakeForSession = undefined
+    const streamNames = connectedStreamNames()
     orchestrator = undefined
     sessionRequest = undefined
     stopCheckingRecording()
@@ -677,7 +679,32 @@ async function stop() {
     }
 
     lastSavedRecordPath = xdfRecordPath
-    return { savedRecordPath: shownPathFor(xdfRecordPath) }
+    return {
+        savedRecordPath: shownPathFor(xdfRecordPath),
+        report: unfinishedStop
+            ? undefined
+            : await reportOn(xdfRecordPath, streamNames),
+    }
+}
+
+function connectedStreamNames() {
+    return JSON.parse(latestGatewayStatus).devices.flatMap(({ streams }) =>
+        streams.map(({ name }) => name)
+    )
+}
+
+async function reportOn(xdfRecordPath, streamNames) {
+    try {
+        const report = reportOnRecording(
+            await readFile(xdfRecordPath),
+            streamNames
+        )
+        console.log('Recording report', JSON.stringify(report))
+        return report
+    } catch (err) {
+        console.error(`Could not check ${xdfRecordPath}: ${err.message}`)
+        return undefined
+    }
 }
 
 async function finishesInTime(stopping) {

@@ -66,9 +66,9 @@ const numBytesInFileBuffer = 4096
 const minBytesPerTimestamp = 5
 const numBytesPerValue = 4
 
-const numBytesOfMagic = 4
-const streamHeaderTag = 2
-const samplesTag = 3
+export const numBytesOfMagic = 4
+export const streamHeaderTag = 2
+export const samplesTag = 3
 const numBytesOfTag = 2
 const numBytesOfStreamId = 4
 
@@ -80,7 +80,7 @@ function joined(first: Uint8Array, second: Uint8Array) {
     return both
 }
 
-function chunkAt(offset: number, bytes: Uint8Array) {
+export function chunkAt(offset: number, bytes: Uint8Array) {
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length)
     const numBytesOfLength = bytes[offset]
     const start = offset + 1 + numBytesOfLength
@@ -110,7 +110,7 @@ function chunkAt(offset: number, bytes: Uint8Array) {
     }
 }
 
-function lengthAt(offset: number, numBytes: number, view: DataView) {
+export function lengthAt(offset: number, numBytes: number, view: DataView) {
     if (numBytes === 1) {
         return view.getUint8(offset)
     }
@@ -120,7 +120,7 @@ function lengthAt(offset: number, numBytes: number, view: DataView) {
         : Number(view.getBigUint64(offset, true))
 }
 
-function nameIn(header: Uint8Array) {
+export function nameIn(header: Uint8Array) {
     const xml = new TextDecoder().decode(header)
     const name = xml.match(/<name>([^<]*)<\/name>/)?.[1] ?? ''
 

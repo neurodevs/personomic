@@ -16,6 +16,7 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "experimentalDecorators": true
   },
   "include": ["vite.config.ts", "./src/**/*.ts", "./src/**/*.tsx"]

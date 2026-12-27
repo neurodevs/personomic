@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 
+import { RecordingReport } from '../../functions/reportOnRecording'
 import { RemoveIcon } from './DevicePanel'
 import { everySecond } from './RecordPathFields'
 import { clock } from './StreamMonitor'
@@ -7,6 +8,7 @@ import { clock } from './StreamMonitor'
 const SavedRecording: React.FC<SavedRecordingProps> = ({
     path,
     isShown,
+    report,
     onReveal,
     onHide,
     onDelete,
@@ -84,17 +86,37 @@ const SavedRecording: React.FC<SavedRecordingProps> = ({
             >
                 <RemoveIcon />
             </button>
+            {report && <Report {...report} />}
         </span>
     )
 }
 
 export default SavedRecording
 
+const Report: React.FC<RecordingReport> = ({ summary, problems, notes }) => (
+    <span className="saved-recording__report" role="status">
+        <span>
+            {problems.length > 0 ? summary : `${summary}. No problems found.`}
+        </span>
+        {problems.map((problem) => (
+            <span key={problem} className="connect-devices__error">
+                {problem}
+            </span>
+        ))}
+        {notes.map((note) => (
+            <span key={note} className="saved-recording__note">
+                {note}
+            </span>
+        ))}
+    </span>
+)
+
 const shownMs = 30_000
 
 export interface SavedRecordingProps {
     path: string
     isShown: boolean
+    report?: RecordingReport
     onReveal: () => void
     onHide: () => void
     onDelete: () => void

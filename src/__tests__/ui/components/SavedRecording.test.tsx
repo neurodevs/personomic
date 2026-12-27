@@ -1,6 +1,7 @@
 import { test, assert } from '@neurodevs/node-tdd'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 
+import { RecordingReport } from '../../../functions/reportOnRecording'
 import { setEverySecond } from '../../../ui/components/RecordPathFields'
 import SavedRecording from '../../../ui/components/SavedRecording'
 import { setClock } from '../../../ui/components/StreamMonitor'
@@ -137,15 +138,60 @@ export default class SavedRecordingTest extends AbstractPackageTest {
         )
     }
 
-    private static render() {
-        return render(this.element(true))
+    @test()
+    protected static async saysWhenNoProblemsWereFound() {
+        this.render({ summary: '1:05, 4 streams', problems: [], notes: [] })
+
+        assert.isEqualDeep(
+            this.reportLines,
+            ['1:05, 4 streams. No problems found.'],
+            'Did not say that no problems were found!'
+        )
     }
 
-    private static element(isShown: boolean) {
+    @test()
+    protected static async listsProblemsThenNotes() {
+        this.render({
+            summary: '1:05, 4 streams',
+            problems: ['No data from PPG.', 'The file was cut short.'],
+            notes: ['Timestamps run backwards.'],
+        })
+
+        assert.isEqualDeep(
+            this.reportLines,
+            [
+                '1:05, 4 streams',
+                'No data from PPG.',
+                'The file was cut short.',
+                'Timestamps run backwards.',
+            ],
+            'Did not list problems, then notes!'
+        )
+    }
+
+    @test()
+    protected static async showsNoReportWithoutOne() {
+        this.render()
+
+        assert.isEqualDeep(this.reportLines, [], 'Showed a report!')
+    }
+
+    private static render(report?: RecordingReport) {
+        return render(this.element(true, report))
+    }
+
+    private static get reportLines() {
+        return [
+            ...document.querySelectorAll('.saved-recording__report > *'),
+        ].map((line) => line.textContent)
+    }
+
+    private static element(isShown: boolean, report?: RecordingReport) {
         return (
             <SavedRecording
                 path="/data/a.xdf"
                 isShown={isShown}
+                report={report}
                 onReveal={() => this.numReveals++}
                 onHide={() => this.numHides++}
                 onDelete={() => this.numDeletes++}

@@ -1875,6 +1875,18 @@ input.event-markers__name,
   min-height: 27px;
 }
 
+.saved-recording__report {
+  display: grid;
+  flex: 0 0 100%;
+  gap: 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.saved-recording__note {
+  color: var(--text-muted);
+}
+
 .saved-recording__countdown {
   color: var(--text-muted);
   font-family: var(--font-mono);

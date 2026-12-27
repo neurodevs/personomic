@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 
 import familyOf from '../../functions/familyOf'
 import readXdfRecording, { Recording } from '../../functions/readXdfRecording'
+import { RecordingReport } from '../../functions/reportOnRecording'
 import sendToOrchestrator, {
     orchestratorUnreachableMessage,
 } from '../../functions/sendToOrchestrator'
@@ -133,6 +134,7 @@ const SessionView: React.FC<SessionViewProps> = (props: SessionViewProps) => {
     const [stopProgress, setStopProgress] = useState<string>()
     const [isEnding, setIsEnding] = useState(false)
     const [savedRecordPath, setSavedRecordPath] = useState<string>()
+    const [recordingReport, setRecordingReport] = useState<RecordingReport>()
     const [isCheckingSensors, setIsCheckingSensors] = useState(false)
     const [numMonitorResets, setNumMonitorResets] = useState(0)
     const [reportedIdentifiers, setReportedIdentifiers] = useState<
@@ -517,10 +519,11 @@ const SessionView: React.FC<SessionViewProps> = (props: SessionViewProps) => {
         unlockSession()
         setIsEnding(true)
 
-        stopOrchestrator((error, savedRecordPath) => {
+        stopOrchestrator(({ error, savedRecordPath, report }) => {
             if (latestStopRef.current === stop) {
                 setStopProgress(undefined)
                 setSavedRecordPath(savedRecordPath)
+                setRecordingReport(report)
             }
 
             if (error) {
@@ -535,17 +538,15 @@ const SessionView: React.FC<SessionViewProps> = (props: SessionViewProps) => {
         setSession('unlocked')
     }
 
-    const stopOrchestrator = (
-        onStopped: (error?: string, savedRecordPath?: string) => void
-    ) => {
+    const stopOrchestrator = (onStopped: (reply: StopReply) => void) => {
         setSessionError(undefined)
 
         sendToOrchestrator<OrchestratorReply>(
             { command: 'stop' },
             {
-                onReply: ({ error, savedRecordPath }) =>
-                    onStopped(error, savedRecordPath),
-                onUnreachable: () => onStopped(orchestratorUnreachableMessage),
+                onReply: onStopped,
+                onUnreachable: () =>
+                    onStopped({ error: orchestratorUnreachableMessage }),
             }
         )
     }
@@ -807,6 +808,7 @@ const SessionView: React.FC<SessionViewProps> = (props: SessionViewProps) => {
                         key={savedRecordPath}
                         path={savedRecordPath}
                         isShown={!isLocked}
+                        report={recordingReport}
                         onReveal={revealRecording}
                         onHide={() => setSavedRecordPath(undefined)}
                         onDelete={() => deleteRecording(savedRecordPath)}
@@ -1069,7 +1071,12 @@ function nameOfDevicesWithoutOwnIdentifier(requests: DeviceRequest[]) {
 type OrchestratorReply = Partial<RunningSession> & {
     directory?: string
     savedRecordPath?: string
+    report?: RecordingReport
     warning?: string
+}
+
+type StopReply = Pick<OrchestratorReply, 'savedRecordPath' | 'report'> & {
+    error?: string
 }
 
 interface RunningSession {

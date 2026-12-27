@@ -1922,6 +1922,16 @@ export default class SessionViewTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async showsReportOnSavedRecording() {
+        this.stopWithSavedRecording()
+
+        assert.isTruthy(
+            screen.queryByText('No data from PPG.'),
+            'Did not show report on saved recording!'
+        )
+    }
+
+    @test()
     protected static async deletesSavedRecordingAndHidesItsPath() {
         this.stopWithSavedRecording()
         this.clickDeleteRecording()
@@ -1996,7 +2006,14 @@ export default class SessionViewTest extends AbstractPackageTest {
         )
         this.clickStop()
         act(() =>
-            this.orchestratorSocket.receive({ savedRecordPath: '/data/a.xdf' })
+            this.orchestratorSocket.receive({
+                savedRecordPath: '/data/a.xdf',
+                report: {
+                    summary: '1:05, 4 streams',
+                    problems: ['No data from PPG.'],
+                    notes: [],
+                },
+            })
         )
     }
 
