@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react'
 
-import displayNameOf from '../../functions/displayNameOf'
 import { Problem, RecordingReport } from '../../functions/reportOnRecording'
 import sendToOrchestrator, {
     orchestratorUnreachableMessage,
 } from '../../functions/sendToOrchestrator'
+import DeviceCount from '../components/DeviceCount'
+import PlaybackIcon from '../components/PlaybackIcon'
 import { rememberedRecordDirectory } from './SessionView'
 
 const FilesView: React.FC<FilesViewProps> = ({ onPlay }) => {
@@ -12,8 +13,10 @@ const FilesView: React.FC<FilesViewProps> = ({ onPlay }) => {
     const [error, setError] = useState<string>()
     const [opening, setOpening] = useState<ListedRecording>()
     const [isEmptyHidden, setIsEmptyHidden] = useState(false)
+    const [selectedKeys, setSelectedKeys] = useState<string[]>([])
+    const [isMoving, setIsMoving] = useState(false)
 
-    useEffect(() => {
+    const listRecordings = (errorToKeep?: string) =>
         sendToOrchestrator<{ recordings?: ListedRecording[] }>(
             {
                 command: 'listRecordings',
@@ -21,13 +24,42 @@ const FilesView: React.FC<FilesViewProps> = ({ onPlay }) => {
             },
             {
                 onReply: ({ error, recordings = [] }) => {
-                    setError(error)
+                    setError(error ?? errorToKeep)
                     setRecordings(error ? undefined : recordings)
                 },
                 onUnreachable: () => setError(orchestratorUnreachableMessage),
             }
         )
-    }, [])
+
+    useEffect(() => listRecordings(), [])
+
+    const moveSelected = (command: MoveCommand) => {
+        const finishMoving = (error?: string) => {
+            setIsMoving(false)
+            setSelectedKeys([])
+            listRecordings(error)
+        }
+
+        setError(undefined)
+        setIsMoving(true)
+
+        sendToOrchestrator<object>(
+            {
+                command,
+                recordings: selected.map(({ folder, fileName }) => ({
+                    folder,
+                    fileName,
+                })),
+            },
+            {
+                onReply: ({ error }) => finishMoving(error),
+                onUnreachable: () => {
+                    setIsMoving(false)
+                    setError(orchestratorUnreachableMessage)
+                },
+            }
+        )
+    }
 
     const openRecording = (recording: ListedRecording) => {
         const { folder, fileName } = recording
@@ -59,6 +91,19 @@ const FilesView: React.FC<FilesViewProps> = ({ onPlay }) => {
     const shown = (recordings ?? [])
         .filter((recording) => !isEmptyHidden || !isEmpty(recording))
         .sort((a, b) => recordedAtMs(b) - recordedAtMs(a))
+    const selectable = shown.filter(({ isBeingRecorded }) => !isBeingRecorded)
+    const selected = selectable.filter((recording) =>
+        selectedKeys.includes(keyOf(recording))
+    )
+    const areAllSelected =
+        selectable.length > 0 && selected.length === selectable.length
+
+    const toggleSelected = (key: string) =>
+        setSelectedKeys((previous) =>
+            previous.includes(key)
+                ? previous.filter((other) => other !== key)
+                : [...previous, key]
+        )
 
     return (
         <section className="files card" aria-label="Recordings">
@@ -69,6 +114,18 @@ const FilesView: React.FC<FilesViewProps> = ({ onPlay }) => {
                         <span className="files__summary">
                             {summaryOf(recordings)}
                         </span>
+                        {selected.length > 0 && (
+                            <SelectionActions
+                                numSelected={selected.length}
+                                isMoving={isMoving}
+                                onArchive={() =>
+                                    moveSelected('archiveRecordings')
+                                }
+                                onDelete={() =>
+                                    moveSelected('deleteRecordings')
+                                }
+                            />
+                        )}
                         <label className="files__hide-empty">
                             <input
                                 type="checkbox"
@@ -100,6 +157,21 @@ const FilesView: React.FC<FilesViewProps> = ({ onPlay }) => {
                     <table className="files__table">
                         <thead>
                             <tr>
+                                <th scope="col">
+                                    <input
+                                        type="checkbox"
+                                        aria-label="Select all"
+                                        title="Select all"
+                                        checked={areAllSelected}
+                                        onChange={() =>
+                                            setSelectedKeys(
+                                                areAllSelected
+                                                    ? []
+                                                    : selectable.map(keyOf)
+                                            )
+                                        }
+                                    />
+                                </th>
                                 {columnNames.map((name) => (
                                     <th key={name} scope="col">
                                         {name}
@@ -110,8 +182,12 @@ const FilesView: React.FC<FilesViewProps> = ({ onPlay }) => {
                         <tbody>
                             {shown.map((recording) => (
                                 <RecordingRow
-                                    key={`${recording.folder}/${recording.fileName}`}
+                                    key={keyOf(recording)}
                                     {...recording}
+                                    isSelected={selected.includes(recording)}
+                                    onToggleSelected={() =>
+                                        toggleSelected(keyOf(recording))
+                                    }
                                     isOpening={recording === opening}
                                     onOpen={() => openRecording(recording)}
                                 />
@@ -130,13 +206,15 @@ const columnNames = [
     'Name',
     'Recorded',
     'Length',
-    'Devices',
     'Size',
+    'Devices',
+    'Folder',
     'Problems',
 ]
 
 const RecordingRow: React.FC<RecordingRowProps> = (props) => {
-    const { isOpening, onOpen, ...recording } = props
+    const { isSelected, onToggleSelected, isOpening, onOpen, ...recording } =
+        props
     const { fileName, folder, sizeBytes, isBeingRecorded, report } = recording
     const { length, deviceNames = [], problems = [], notes = [] } = report ?? {}
 
@@ -145,22 +223,33 @@ const RecordingRow: React.FC<RecordingRowProps> = (props) => {
     return (
         <>
             <tr className="files__recording">
-                <td title={`${folder}/${fileName}`}>
+                <td>
+                    <input
+                        type="checkbox"
+                        aria-label={`Select ${fileName}`}
+                        checked={isSelected}
+                        disabled={isBeingRecorded}
+                        onChange={onToggleSelected}
+                    />
+                </td>
+                <td title={fileName}>
                     {isPlayable(recording) ? (
                         <button
                             type="button"
                             className="files__name files__play"
                             aria-label={`Play ${nameOf(fileName)}`}
-                            title="Play this recording"
+                            title="Open in Playback"
                             disabled={isOpening}
                             onClick={onOpen}
                         >
-                            {isOpening ? 'Opening…' : nameOf(fileName)}
+                            <PlaybackIcon />
+                            <span className="files__name-text">
+                                {isOpening ? 'Opening…' : nameOf(fileName)}
+                            </span>
                         </button>
                     ) : (
                         <div className="files__name">{nameOf(fileName)}</div>
                     )}
-                    <div className="files__folder">{folder}</div>
                 </td>
                 <td className="files__fixed">
                     {new Date(recordedAtMs(recording)).toLocaleString(
@@ -169,8 +258,13 @@ const RecordingRow: React.FC<RecordingRowProps> = (props) => {
                     )}
                 </td>
                 <td className="files__fixed">{length}</td>
-                <td>{countedNames(deviceNames.map(displayNameOf))}</td>
                 <td className="files__fixed">{sizeText(sizeBytes)}</td>
+                <td>
+                    <DeviceCount deviceNames={deviceNames} />
+                </td>
+                <td className="files__folder" title={folder}>
+                    {folder.replace(/^~\/Personomic\//, '')}
+                </td>
                 <td>
                     {isBeingRecorded ? (
                         'Recording now'
@@ -193,7 +287,7 @@ const RecordingRow: React.FC<RecordingRowProps> = (props) => {
             </tr>
             {isOpen && (
                 <tr className="files__details">
-                    <td colSpan={columnNames.length}>
+                    <td colSpan={columnNames.length + 1}>
                         {problems.map(({ detail }) => (
                             <p key={detail}>{detail}</p>
                         ))}
@@ -206,6 +300,66 @@ const RecordingRow: React.FC<RecordingRowProps> = (props) => {
                 </tr>
             )}
         </>
+    )
+}
+
+const SelectionActions: React.FC<SelectionActionsProps> = ({
+    numSelected,
+    isMoving,
+    onArchive,
+    onDelete,
+}) => {
+    const [isConfirming, setIsConfirming] = useState(false)
+
+    return (
+        <span className="files__actions">
+            {isConfirming ? (
+                <>
+                    <span>
+                        Move {numSelected}{' '}
+                        {numSelected === 1 ? 'recording' : 'recordings'} to the
+                        Trash?
+                    </span>
+                    <button
+                        type="button"
+                        className="connect-devices__browse files__confirm"
+                        disabled={isMoving}
+                        onClick={onDelete}
+                    >
+                        Delete
+                    </button>
+                    <button
+                        type="button"
+                        className="connect-devices__browse"
+                        disabled={isMoving}
+                        onClick={() => setIsConfirming(false)}
+                    >
+                        Cancel
+                    </button>
+                </>
+            ) : (
+                <>
+                    <span>{numSelected} selected</span>
+                    <button
+                        type="button"
+                        className="connect-devices__browse"
+                        title="Move to an Archive folder beside each recording"
+                        disabled={isMoving}
+                        onClick={onArchive}
+                    >
+                        Archive
+                    </button>
+                    <button
+                        type="button"
+                        className="connect-devices__browse"
+                        disabled={isMoving}
+                        onClick={() => setIsConfirming(true)}
+                    >
+                        Delete
+                    </button>
+                </>
+            )}
+        </span>
     )
 }
 
@@ -227,6 +381,10 @@ const FlagIcon: React.FC = () => (
         <path d="M5 3h15l-4 5.5 4 5.5H5z" fill="currentColor" />
     </svg>
 )
+
+function keyOf({ folder, fileName }: ListedRecording) {
+    return `${folder}/${fileName}`
+}
 
 function isPlayable(recording: ListedRecording) {
     return (
@@ -275,15 +433,6 @@ function nameOf(fileName: string) {
     return fileName.replace(startInFileName, '').replace(/\.xdf$/, '')
 }
 
-function countedNames(names: string[]) {
-    return [...new Set(names)]
-        .map((name) => {
-            const count = names.filter((other) => other === name).length
-            return count > 1 ? `${name} ×${count}` : name
-        })
-        .join(', ')
-}
-
 function sizeText(numBytes: number) {
     return numBytes < 1_000_000
         ? `${Math.ceil(numBytes / 1000)} KB`
@@ -294,7 +443,18 @@ export interface FilesViewProps {
     onPlay: (recording: File) => void
 }
 
+type MoveCommand = 'archiveRecordings' | 'deleteRecordings'
+
+interface SelectionActionsProps {
+    numSelected: number
+    isMoving: boolean
+    onArchive: () => void
+    onDelete: () => void
+}
+
 interface RecordingRowProps extends ListedRecording {
+    isSelected: boolean
+    onToggleSelected: () => void
     isOpening: boolean
     onOpen: () => void
 }

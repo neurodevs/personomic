@@ -3429,6 +3429,21 @@ export default class SessionViewTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async marksPlaybackModeWithPlaybackIcon() {
+        render(<SessionView />)
+
+        assert.isEqualDeep(
+            ['Live', 'Playback'].map(
+                (name) =>
+                    this.modeRadio(name).querySelector('.playback-icon') !==
+                    null
+            ),
+            [false, true],
+            'Did not mark playback mode with playback icon!'
+        )
+    }
+
+    @test()
     protected static async playsTheRecordingItIsGiven() {
         const { rerender } = render(<SessionView />)
         await this.giveRecording(rerender, 'morning.xdf')

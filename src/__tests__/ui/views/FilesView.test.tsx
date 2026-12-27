@@ -63,11 +63,13 @@ export default class FilesViewTest extends AbstractPackageTest {
             this.rows,
             [
                 [
-                    'tilt~/Personomic/Sessions',
+                    '',
+                    'tilt',
                     dateText(new Date(2026, 9, 30, 0, 35, 33)),
                     '3:38',
-                    'Muse S Gen 1, Zephyr BioHarness 3.0 ×2',
                     '909 KB',
+                    '3 devices',
+                    'Sessions',
                     'No problems',
                 ],
             ],
@@ -192,6 +194,163 @@ export default class FilesViewTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async showsFullPathOfFoldersOutsidePersonomic() {
+        this.renderWith([this.recording({ folder: '/Volumes/lab' })])
+
+        assert.isEqual(
+            this.rows[0]?.at(-2),
+            '/Volumes/lab',
+            'Did not show full path of folder outside Personomic!'
+        )
+    }
+
+    @test()
+    protected static async archivesSelectedRecordingsAtOnce() {
+        this.renderWith(this.threeRecordings)
+        const before = this.actions
+
+        this.select('a.xdf', 'c.xdf')
+        const { actions } = this
+        this.click('Archive')
+        act(() => this.socket?.open())
+
+        assert.isEqualDeep(
+            { before, actions, sent: this.lastSent },
+            {
+                before: [],
+                actions: ['2 selected', 'Archive', 'Delete'],
+                sent: {
+                    command: 'archiveRecordings',
+                    recordings: [
+                        { folder: '~/Personomic/Sessions', fileName: 'a.xdf' },
+                        { folder: '~/Personomic/Sessions', fileName: 'c.xdf' },
+                    ],
+                },
+            },
+            'Did not archive selected recordings at once!'
+        )
+    }
+
+    @test()
+    protected static async deletesSelectedRecordingsOnlyOnceConfirmed() {
+        this.renderWith(this.threeRecordings)
+        this.select('b.xdf')
+        const numSent = FakeWebSocket.instances.length
+
+        this.click('Delete')
+        const numSentUnconfirmed = FakeWebSocket.instances.length - numSent
+        const { actions } = this
+        this.click('Cancel')
+        const afterCancel = this.actions
+        this.click('Delete')
+        this.click('Delete')
+        act(() => this.socket?.open())
+
+        assert.isEqualDeep(
+            { numSentUnconfirmed, actions, afterCancel, sent: this.lastSent },
+            {
+                numSentUnconfirmed: 0,
+                actions: ['Move 1 recording to the Trash?', 'Delete', 'Cancel'],
+                afterCancel: ['1 selected', 'Archive', 'Delete'],
+                sent: {
+                    command: 'deleteRecordings',
+                    recordings: [
+                        { folder: '~/Personomic/Sessions', fileName: 'b.xdf' },
+                    ],
+                },
+            },
+            'Did not delete only once confirmed!'
+        )
+    }
+
+    @test()
+    protected static async listsAgainAndClearsSelectionAfterArchiving() {
+        this.renderWith(this.threeRecordings)
+        this.select('a.xdf')
+        this.click('Archive')
+        act(() => this.socket?.receive({ error: 'One is gone.' }))
+        act(() => this.socket?.open())
+        const { command } = this.lastSent
+        act(() =>
+            this.socket?.receive({
+                recordings: this.threeRecordings.slice(1),
+            })
+        )
+
+        assert.isEqualDeep(
+            {
+                command,
+                names: this.names,
+                actions: this.actions,
+                error: screen.queryByRole('alert')?.textContent,
+            },
+            {
+                command: 'listRecordings',
+                names: ['b', 'c'],
+                actions: [],
+                error: 'One is gone.',
+            },
+            'Did not list again and clear selection after archiving!'
+        )
+    }
+
+    @test()
+    protected static async selectsAllShownRecordings() {
+        const [a, b, c] = this.threeRecordings
+        this.renderWith([
+            a,
+            {
+                ...b,
+                report: this.report({
+                    problems: [{ flag: 'Empty', detail: 'No data recorded.' }],
+                }),
+            },
+            { ...c, isBeingRecorded: true },
+            this.recording({ fileName: 'd.xdf' }),
+        ])
+
+        this.select('all')
+        const all = this.actions[0]
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Hide empty' }))
+        const shownOnly = this.actions[0]
+        this.select('all')
+
+        assert.isEqualDeep(
+            { all, shownOnly, none: this.actions },
+            { all: '3 selected', shownOnly: '2 selected', none: [] },
+            'Did not select all shown recordings!'
+        )
+    }
+
+    private static get threeRecordings() {
+        return ['a.xdf', 'b.xdf', 'c.xdf'].map((fileName) =>
+            this.recording({ fileName })
+        )
+    }
+
+    private static select(...fileNames: string[]) {
+        for (const fileName of fileNames) {
+            fireEvent.click(
+                screen.getByRole('checkbox', { name: `Select ${fileName}` })
+            )
+        }
+    }
+
+    private static click(name: string) {
+        fireEvent.click(screen.getByRole('button', { name }))
+    }
+
+    private static get actions() {
+        return [...document.querySelectorAll('.files__actions > *')].map(
+            (action) => action.textContent
+        )
+    }
+
+    private static get lastSent() {
+        return JSON.parse(String(FakeWebSocket.callsToSend.at(-1)?.data))
+    }
+
+    @test()
     protected static async opensRecordingWhenItsNameIsClicked() {
         this.renderWith([this.recording({ fileName: 'tilt.xdf' })])
 
@@ -256,6 +415,11 @@ export default class FilesViewTest extends AbstractPackageTest {
             this.recording({ fileName: 'c.xdf' }),
         ])
 
+        assert.isEqual(
+            document.querySelectorAll('.playback-icon').length,
+            1,
+            'Did not mark only recordings with data as playable!'
+        )
         assert.isEqualDeep(
             screen
                 .queryAllByRole('button', { name: /^Play / })

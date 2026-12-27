@@ -5,6 +5,7 @@ import path from 'node:path'
 import { parentPort } from 'node:worker_threads'
 
 import reportOnRecording from '../src/functions/reportOnRecording.ts'
+import { ARCHIVE_FOLDER } from './archiveFolder.mjs'
 
 const checkedByPath = new Map()
 
@@ -56,6 +57,7 @@ async function xdfPathsIn({ directory, isSearchedDeeply }) {
 
             return isSearchedDeeply &&
                 entry.isDirectory() &&
+                entry.name !== ARCHIVE_FOLDER &&
                 !entry.name.startsWith('.')
                 ? await xdfPathsIn({ directory: entryPath, isSearchedDeeply })
                 : []

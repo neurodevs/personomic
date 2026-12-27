@@ -9,6 +9,7 @@ import sendToOrchestrator, {
 import AddBiosensorButton from '../components/AddBiosensorButton'
 import BiosensorsSection from '../components/BiosensorsSection'
 import PlaybackControls from '../components/PlaybackControls'
+import PlaybackIcon from '../components/PlaybackIcon'
 import PlayRecordingButton, {
     RecordingPicker,
 } from '../components/PlayRecordingButton'
@@ -708,6 +709,7 @@ const SessionView: React.FC<SessionViewProps> = (props: SessionViewProps) => {
                             disabled={isLocked || isEditingProtocol}
                             onClick={() => setMode(id)}
                         >
+                            {id === 'playback' && <PlaybackIcon />}
                             {sessionModeLabels[id]}
                         </button>
                     ))}

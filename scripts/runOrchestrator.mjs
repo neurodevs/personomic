@@ -29,6 +29,7 @@ import { WebSocket, WebSocketServer } from 'ws'
 import followRecordedStreams from '../src/functions/followRecordedStreams.ts'
 import keepAwake from '../src/functions/keepAwake.ts'
 import reportOnRecording from '../src/functions/reportOnRecording.ts'
+import { ARCHIVE_FOLDER } from './archiveFolder.mjs'
 
 const COMMAND_PORT = 8763
 const DEVICE_STATUS_PORT = 8764
@@ -329,25 +330,79 @@ async function listRecordings({ directory }) {
 }
 
 async function readRecording({ folder, fileName }, origin) {
-    if (!isPageOnThisComputer(origin)) {
-        throw new Error('Recordings can only be opened from this computer.')
-    }
+    throwUnlessOnThisComputer(origin)
 
     if (orchestrator || startCancellation) {
         throw new Error('Stop the session before playing a recording.')
     }
 
+    return {
+        contents: await readFile(listedPathOf({ folder, fileName }), 'base64'),
+    }
+}
+
+function listedPathOf({ folder, fileName }) {
     const filePath = path.join(absolutePathFor(folder), fileName)
 
     if (!listedRecordPaths.has(filePath) || filePath === unfinishedRecordPath) {
-        throw new Error(`${fileName} cannot be opened.`)
+        throw new Error(`${fileName} is not a finished recording in the list.`)
     }
 
     if (!existsSync(filePath)) {
         throw new Error(`${fileName} is no longer there.`)
     }
 
-    return { contents: await readFile(filePath, 'base64') }
+    return filePath
+}
+
+async function archiveRecordings({ recordings }, origin) {
+    return await moveEach(recordings, origin, async (filePath) => {
+        const archive = path.join(path.dirname(filePath), ARCHIVE_FOLDER)
+        await mkdir(archive, { recursive: true })
+
+        const archivedAs = unusedFileNameFor(
+            path.basename(filePath, '.xdf'),
+            archive,
+            '.xdf'
+        )
+        await rename(filePath, path.join(archive, archivedAs))
+    })
+}
+
+async function deleteRecordings({ recordings }, origin) {
+    return await moveEach(recordings, origin, (filePath) =>
+        trash(filePath, { glob: false })
+    )
+}
+
+async function moveEach(recordings, origin, move) {
+    throwUnlessOnThisComputer(origin)
+    const failures = []
+
+    for (const recording of recordings) {
+        try {
+            const filePath = listedPathOf(recording)
+            await move(filePath)
+            listedRecordPaths.delete(filePath)
+        } catch (err) {
+            console.error(err)
+            failures.push(err.message)
+        }
+    }
+
+    if (failures.length > 0) {
+        throw new Error(
+            `${failures.length} of ${recordings.length} could not be moved. ${failures[0]}`
+        )
+    }
+
+    return {}
+}
+
+function throwUnlessOnThisComputer(origin) {
+    if (!isPageOnThisComputer(origin)) {
+        throw new Error('Recordings can only be used from this computer.')
+    }
 }
 
 // Any website open in the browser can reach this port, so recordings are kept
@@ -524,10 +579,12 @@ async function removeProtocol({ fileName, shouldDeleteFile }) {
     return {}
 }
 
-function unusedFileNameFor(stem, directory) {
+function unusedFileNameFor(stem, directory, extension = '.json') {
     for (let number = 1; ; number++) {
         const fileName =
-            number === 1 ? `${stem}.json` : `${stem}-${number}.json`
+            number === 1
+                ? `${stem}${extension}`
+                : `${stem}-${number}${extension}`
 
         if (!existsSync(path.join(directory, fileName))) {
             return fileName
@@ -881,6 +938,14 @@ async function handle(message, origin) {
 
     if (command === 'readRecording') {
         return await readRecording(request, origin)
+    }
+
+    if (command === 'archiveRecordings') {
+        return await archiveRecordings(request, origin)
+    }
+
+    if (command === 'deleteRecordings') {
+        return await deleteRecordings(request, origin)
     }
 
     if (command === 'listFlowTemplates') {
