@@ -1,5 +1,11 @@
 import { test, assert } from '@neurodevs/node-tdd'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import {
+    fireEvent,
+    render,
+    screen,
+    waitFor,
+    within,
+} from '@testing-library/react'
 
 import DemoWebSocket from '../../demo/DemoWebSocket'
 import TourPlayer from '../../demo/TourPlayer'
@@ -300,11 +306,19 @@ export default class ToursTest extends AbstractPackageTest {
 
     private static async pressElement(button: HTMLElement) {
         fireEvent.click(button)
-        await screen.findByRole(
-            'button',
-            { name: 'Next', busy: false },
+        await waitFor(
+            () => {
+                this.skipAheadWhileMeasuringContact()
+                screen.getByRole('button', { name: 'Next', busy: false })
+            },
             { timeout: 4000 }
         )
+    }
+
+    private static skipAheadWhileMeasuringContact() {
+        if (screen.queryAllByText(/^(Measuring…|No data)$/).length > 0) {
+            DemoWebSocket.skipAhead(1000)
+        }
     }
 
     private static get caption() {

@@ -126,6 +126,7 @@ const SessionView: React.FC<SessionViewProps> = (props: SessionViewProps) => {
     const [xdfHeaderInfo, setXdfHeaderInfo] = useState<XdfHeaderInfo>()
     const [session, setSession] = useState<SessionState>('unlocked')
     const [sessionError, setSessionError] = useState<string>()
+    const [isCheckingSensors, setIsCheckingSensors] = useState(false)
     const [numMonitorResets, setNumMonitorResets] = useState(0)
     const [reportedIdentifiers, setReportedIdentifiers] = useState<
         Record<string, string>
@@ -392,6 +393,7 @@ const SessionView: React.FC<SessionViewProps> = (props: SessionViewProps) => {
         setReportedIdentifiers({})
         isStartCancelledRef.current = false
         setSession('connecting')
+        setIsCheckingSensors(true)
         setSessionError(undefined)
         setRecordStartedAt(startedAt)
 
@@ -781,6 +783,11 @@ const SessionView: React.FC<SessionViewProps> = (props: SessionViewProps) => {
                             streamOptions={streamOptions}
                             windowSecondsByDevice={windowSecondsByDevice}
                             isBeforeConnect={!isLocked}
+                            onBegin={
+                                isLocked && !isPlaying && isCheckingSensors
+                                    ? () => setIsCheckingSensors(false)
+                                    : undefined
+                            }
                             isConnecting={session === 'connecting'}
                             isStopping={session === 'stopping'}
                             isRecording={isRecordEnabled}

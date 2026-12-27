@@ -51,6 +51,8 @@ the recording is played.
 
 If you don't know which Muse you have, pick "Muse (auto-detect, slower)". Detecting takes a few seconds more each time, so pick the model itself once you know it. If the Muse doesn't answer, Connect shows why and leaves it so you can try again.
 
+After you connect a Muse, lights show whether each sensor has good contact with your skin. Click Begin to see the graphs. The lights are estimated from the EEG signal, since Muse does not measure impedance. The graphs start fresh at Begin. Recording starts at Connect, so a recording includes this check.
+
 Connect locks the protocol: biosensors can no longer be added or removed, and
 the identifiers you typed stay visible but read-only. Click Stop to end the session
 and unlock it, then make your changes and Connect again.

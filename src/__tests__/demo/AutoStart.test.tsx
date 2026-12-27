@@ -80,7 +80,7 @@ export default class AutoStartTest extends AbstractPackageTest {
             </AutoStart>
         )
 
-        await waitFor(() => screen.getByText(/^Recording to/), {
+        await waitFor(() => screen.getByLabelText('EEG plots'), {
             timeout: 3000,
         })
 

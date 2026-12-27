@@ -1,5 +1,6 @@
 import { test, assert } from '@neurodevs/node-tdd'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { useState } from 'react'
 
 import FakeStreamPlot, {
     numStreamPlotMounts,
@@ -4732,6 +4733,200 @@ export default class StreamMonitorTest extends AbstractPackageTest {
         )
     }
 
+    @test()
+    protected static async checksMuseContactInsteadOfPlottingUntilBegin() {
+        await this.renderMuseContactCheck()
+
+        assert.isEqualDeep(
+            {
+                sensors: screen.getAllByRole('listitem').length,
+                plots: passedStreamPlotProps.length,
+            },
+            { sensors: 4, plots: 0 },
+            'Did not check Muse contact instead of plotting!'
+        )
+    }
+
+    @test('good contact', 25, 'Begin')
+    @test('poor contact', 600, 'Begin anyway')
+    protected static async offersToBeginWith(
+        microvolts: number,
+        expected: string
+    ) {
+        let numBegins = 0
+        await this.renderMuseContactCheck(() => numBegins++)
+        await this.sendMuseEeg(microvolts)
+
+        const text = this.beginButton?.textContent
+        fireEvent.click(this.beginButton!)
+
+        assert.isEqualDeep(
+            { text, numBegins },
+            { text: expected, numBegins: 1 },
+            'Did not offer to begin!'
+        )
+    }
+
+    @test()
+    protected static async stopsVouchingForContactOnceDataStopsArriving() {
+        await this.renderMuseContactCheck()
+        await this.sendMuseEeg(25)
+
+        this.nowMs += 3000
+        await this.runFrame()
+
+        assert.isEqual(
+            this.beginButton?.textContent,
+            'Begin anyway',
+            'Should not vouch for contact once data stops arriving!'
+        )
+    }
+
+    @test()
+    protected static async saysWhatToDoWhenNoDataArrives() {
+        await this.renderMuseContactCheck()
+        const beforeData = this.contactAdvice
+
+        await this.sendMuseEeg(600)
+
+        assert.isEqualDeep(
+            { beforeData, afterData: this.contactAdvice },
+            {
+                beforeData:
+                    'Waiting for data. If none arrives within 10 seconds, click Stop, then Connect.',
+                afterData: 'Adjust the headband until every light is green.',
+            },
+            'Did not say what to do when no data arrives!'
+        )
+    }
+
+    @test('while connecting', { isConnecting: true }, 'Connecting…')
+    @test('while stopping', { isStopping: true }, 'Stopping…')
+    protected static async showsContactCheckButDoesNotBegin(
+        props: Partial<StreamMonitorProps>,
+        advice: string
+    ) {
+        await this.renderMuseContactCheck(undefined, props)
+
+        assert.isEqualDeep(
+            {
+                advice: this.contactAdvice,
+                isBeginDisabled: (this.beginButton as HTMLButtonElement)
+                    .disabled,
+                plots: passedStreamPlotProps.length,
+            },
+            { advice, isBeginDisabled: true, plots: 0 },
+            'Did not show contact check with Begin disabled!'
+        )
+    }
+
+    @test()
+    protected static async startsGraphsFreshAtBegin() {
+        this.setFakeStreamPlot()
+        await render(
+            <MonitorUntilBegun
+                deviceNames={['Muse 2']}
+                deviceStatusPort={this.deviceStatusPort}
+            />
+        )
+        this.reportStreamingMuse()
+        await this.sendMuseEeg(25)
+
+        fireEvent.click(this.beginButton!)
+        const atBegin = this.latestPlotPropsFor('EEG')?.timestamps ?? []
+        await this.sendChunk({ samples: [1, 2, 3, 4, 5], timestamps: [6] })
+
+        assert.isEqualDeep(
+            {
+                atBegin: Array.from(atBegin),
+                afterwards: Array.from(
+                    this.latestPlotPropsFor('EEG')?.timestamps ?? []
+                ),
+            },
+            { atBegin: [], afterwards: [6] },
+            'Did not start graphs fresh at begin!'
+        )
+    }
+
+    private static get contactAdvice() {
+        return screen
+            .getByRole('group', { name: 'Sensor check' })
+            .querySelector('span')?.textContent
+    }
+
+    @test()
+    protected static async plotsMuseWithoutContactCheckOnceBegun() {
+        await this.renderMuseContactCheck(null)
+
+        assert.isEqualDeep(
+            { button: this.beginButton, plots: passedStreamPlotProps.length },
+            { button: null, plots: 1 },
+            'Did not plot Muse once begun!'
+        )
+    }
+
+    @test()
+    protected static async plotsBiosensorsWithoutContactCheckRightAway() {
+        this.setFakeStreamPlot()
+        await this.render(this.twoDevices, { onBegin: () => {} })
+
+        assert.isEqualDeep(
+            {
+                button: this.beginButton,
+                hasPlots: passedStreamPlotProps.length > 0,
+            },
+            { button: null, hasPlots: true },
+            'Did not plot biosensors without contact check right away!'
+        )
+    }
+
+    private static get beginButton() {
+        return screen.queryByRole('button', { name: /^Begin/ })
+    }
+
+    private static async renderMuseContactCheck(
+        onBegin: (() => void) | null = () => {},
+        props: Partial<StreamMonitorProps> = {}
+    ) {
+        this.setFakeStreamPlot()
+        await this.mount(['Muse 2'], {
+            onBegin: onBegin ?? undefined,
+            ...props,
+        })
+        this.reportStreamingMuse()
+    }
+
+    private static reportStreamingMuse() {
+        this.receiveGatewayDevices([
+            {
+                deviceName: 'Muse 2',
+                state: 'streaming',
+                streams: [
+                    {
+                        type: 'EEG',
+                        listenPort: 1234,
+                        channelNames: museEegChannels,
+                        sampleRateHz: 256,
+                    },
+                ],
+            },
+        ])
+    }
+
+    private static async sendMuseEeg(microvolts: number) {
+        const timestamps = Array.from({ length: 5 * 256 }, (_, i) => i / 256)
+
+        await this.sendChunk({
+            timestamps,
+            samples: timestamps.flatMap((t) =>
+                museEegChannels.map(
+                    () =>
+                        microvolts * Math.SQRT2 * Math.sin(2 * Math.PI * 10 * t)
+                )
+            ),
+        })
+    }
+
     private static chooseWindowForAllGraphs(option: string) {
         fireEvent.click(screen.getByTitle('Change time window of all graphs'))
         fireEvent.click(screen.getByRole('menuitemradio', { name: option }))
@@ -5208,6 +5403,19 @@ export default class StreamMonitorTest extends AbstractPackageTest {
         )
     }
 }
+
+function MonitorUntilBegun(props: StreamMonitorProps) {
+    const [isBegun, setIsBegun] = useState(false)
+
+    return (
+        <StreamMonitor
+            {...props}
+            onBegin={isBegun ? undefined : () => setIsBegun(true)}
+        />
+    )
+}
+
+const museEegChannels = ['EEG_TP10', 'EEG_AF8', 'EEG_TP9', 'EEG_AF7', 'EEG_AUX']
 
 interface TestDevice {
     name: string

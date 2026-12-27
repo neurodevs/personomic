@@ -47,6 +47,12 @@ const tours: Tour[] = [
             },
             {
                 caption:
+                    'Every light is green, so each sensor has good contact. Click Begin.',
+                target: (view) => view.getByRole('button', { name: 'Begin' }),
+                waitsUpToMs: 10_000,
+            },
+            {
+                caption:
                     'You are streaming live. Click Next to see what happens if the headband loses signal.',
                 target: (view) => plotOf('EEG', view),
                 act: () => DemoWebSocket.loseSignal(),

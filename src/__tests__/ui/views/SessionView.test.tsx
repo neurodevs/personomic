@@ -5529,6 +5529,73 @@ export default class SessionViewTest extends AbstractPackageTest {
         )
     }
 
+    @test()
+    protected static async checksSensorsFromConnectUntilBegin() {
+        this.renderWithMuse()
+        const isChecking = () => lastStreamMonitorProps?.onBegin !== undefined
+
+        const beforeConnect = isChecking()
+        this.clickConnect()
+        const whileConnecting = isChecking()
+        act(() => this.orchestratorSocket.receive({}))
+        const afterConnect = isChecking()
+        act(() => lastStreamMonitorProps?.onBegin?.())
+
+        assert.isEqualDeep(
+            [beforeConnect, whileConnecting, afterConnect, isChecking()],
+            [false, true, true, false],
+            'Did not check sensors from connect until begin!'
+        )
+    }
+
+    @test()
+    protected static async keepsCheckingSensorsWhileStopping() {
+        this.renderWithMuse()
+        this.connect()
+
+        this.clickStop()
+
+        assert.isTruthy(
+            lastStreamMonitorProps?.onBegin,
+            'Did not keep checking sensors while stopping!'
+        )
+    }
+
+    @test()
+    protected static async checksSensorsAgainOnNextConnect() {
+        this.renderWithMuse()
+        this.connect()
+        act(() => lastStreamMonitorProps?.onBegin?.())
+        this.clickStop()
+        act(() => this.orchestratorSocket.receive({}))
+
+        this.connect()
+
+        assert.isTruthy(
+            lastStreamMonitorProps?.onBegin,
+            'Did not check sensors again on next connect!'
+        )
+    }
+
+    @test()
+    protected static async doesNotCheckSensorsOfSessionRunningOnLoad() {
+        render(this.renderSessionView())
+        act(() =>
+            FakeWebSocket.instances[0].receive({
+                devices: [{ deviceName: 'Muse S Gen 2' }],
+            })
+        )
+
+        assert.isEqualDeep(
+            {
+                button: this.sessionButtonState.text,
+                onBegin: lastStreamMonitorProps?.onBegin,
+            },
+            { button: 'Stop', onBegin: undefined },
+            'Should not check sensors of session running on load!'
+        )
+    }
+
     private static clickConnect() {
         fireEvent.click(this.sessionButton)
     }

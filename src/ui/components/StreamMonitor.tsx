@@ -6,6 +6,7 @@ import {
     Recording,
 } from '../../functions/readXdfRecording'
 import { PeakSearch } from '../peakFinding/peakFinders'
+import ContactCheck, { ContactReading, contactReadingsOf } from './ContactCheck'
 import DevicePanel from './DevicePanel'
 import ExpandControls, { useExpandLevels } from './ExpandControls'
 import { DeviceIdentifier, ScannedIdentifier } from './IdentifierInput'
@@ -70,6 +71,7 @@ export interface StreamMonitorProps {
     exgTypes?: Record<string, string>
     onExgTypeChange?: (name: string, exgType: string) => void
     onRemoveDevice?: (name: string) => void
+    onBegin?: () => void
 }
 
 const StreamMonitor: React.FC<StreamMonitorProps> = (
@@ -110,6 +112,7 @@ const StreamMonitor: React.FC<StreamMonitorProps> = (
         onDisabledStreamsChange,
         exgTypes = {},
         onExgTypeChange,
+        onBegin,
     } = props
 
     const [dataByPort, setDataByPort] = useState<Record<number, ShownData>>({})
@@ -261,6 +264,12 @@ const StreamMonitor: React.FC<StreamMonitorProps> = (
 
             return next
         })
+    }
+
+    const beginWithFreshGraphs = () => {
+        sessionByPortRef.current = {}
+        setDataByPort({})
+        onBegin?.()
     }
 
     const wssPorts = streams.map((stream) => stream.wssPort).join(',')
@@ -677,9 +686,58 @@ const StreamMonitor: React.FC<StreamMonitorProps> = (
         }
     }, [gatewayDevices, isGatewayConnected])
 
+    const isArrivingOn = (port: number) =>
+        arrivalsByPort[port] !== undefined &&
+        nowMs - arrivalsByPort[port].arrivedAtMs <= maxMsBetweenArrivals
+
+    const contactByKey = Object.fromEntries(
+        devices.map((device) => [
+            device.key,
+            onBegin
+                ? device.streams
+                      .filter(({ name }) => name === 'EEG')
+                      .flatMap((stream) =>
+                          contactReadingsOf({
+                              deviceName: device.name,
+                              channelNames: stream.channelNames ?? [],
+                              sampleRateHz: stream.sampleRateHz ?? 0,
+                              isArriving: isArrivingOn(stream.wssPort),
+                              ...dataByPort[stream.wssPort],
+                          })
+                      )
+                : [],
+        ])
+    )
+    const contactReadings = Object.values(contactByKey).flat()
+    const isCheckingContact = contactReadings.length > 0
+    const isContactGood = contactReadings.every(({ level }) => level === 'good')
+
     return (
         <div className="stream-monitor" data-testid="stream-monitor">
-            {devices.length > 0 && !isBeforeConnect && (
+            {isCheckingContact && (
+                <div
+                    role="group"
+                    aria-label="Sensor check"
+                    className="stream-monitor__check"
+                >
+                    <span>
+                        {isConnecting
+                            ? 'Connecting…'
+                            : isStopping
+                              ? 'Stopping…'
+                              : contactAdviceFor(contactReadings)}
+                    </span>
+                    <button
+                        type="button"
+                        className="connect-devices__button"
+                        disabled={isConnecting || isStopping}
+                        onClick={beginWithFreshGraphs}
+                    >
+                        {isContactGood ? 'Begin' : 'Begin anyway'}
+                    </button>
+                </div>
+            )}
+            {devices.length > 0 && !isBeforeConnect && !isCheckingContact && (
                 <div className="stream-monitor__controls">
                     {cardLevels.length > 0 && (
                         <div
@@ -763,50 +821,63 @@ const StreamMonitor: React.FC<StreamMonitorProps> = (
                         onExgTypeChange={onExgTypeChange}
                         toggle={cardToggleOf(deviceCardKeyOf(device))}
                     >
-                        {quickestFirst(device.streams).map((stream) => (
-                            <StreamPlotComponent
-                                key={stream.name}
-                                {...stream}
-                                knownPeakTimestamps={
-                                    isPlaybackLooping
-                                        ? undefined
-                                        : knownPeakTimestampsByPort[
-                                              stream.wssPort
-                                          ]
-                                }
-                                downsampling={
-                                    stream.downsampling ?? downsampling
-                                }
-                                color={
-                                    isPlaybackFinished
-                                        ? endedPlaybackColor
-                                        : streamColors[
-                                              streamNames.indexOf(stream.name)
-                                          ]
-                                }
-                                {...dataByPort[stream.wssPort]}
-                                windowSeconds={
-                                    windowSecondsByPort[stream.wssPort]
-                                }
-                                onWindowSecondsChange={(seconds) =>
-                                    chooseWindowSeconds(stream.wssPort, seconds)
-                                }
-                                nowTimestamp={sharedNowTimestamp}
-                                markedTimestamp={
-                                    marksTime ? markedTimestamp : undefined
-                                }
-                                onMarkTimestamp={
-                                    marksTime ? setMarkedTimestamp : undefined
-                                }
-                                onScrubTo={
-                                    marksTime ? seekToShowUpTo : undefined
-                                }
-                                sessionStartTimestamp={sessionStartTimestamp}
-                                toggle={cardToggleOf(
-                                    streamCardKeyOf(device, stream)
-                                )}
-                            />
-                        ))}
+                        {contactByKey[device.key].length > 0 ? (
+                            <ContactCheck readings={contactByKey[device.key]} />
+                        ) : (
+                            quickestFirst(device.streams).map((stream) => (
+                                <StreamPlotComponent
+                                    key={stream.name}
+                                    {...stream}
+                                    knownPeakTimestamps={
+                                        isPlaybackLooping
+                                            ? undefined
+                                            : knownPeakTimestampsByPort[
+                                                  stream.wssPort
+                                              ]
+                                    }
+                                    downsampling={
+                                        stream.downsampling ?? downsampling
+                                    }
+                                    color={
+                                        isPlaybackFinished
+                                            ? endedPlaybackColor
+                                            : streamColors[
+                                                  streamNames.indexOf(
+                                                      stream.name
+                                                  )
+                                              ]
+                                    }
+                                    {...dataByPort[stream.wssPort]}
+                                    windowSeconds={
+                                        windowSecondsByPort[stream.wssPort]
+                                    }
+                                    onWindowSecondsChange={(seconds) =>
+                                        chooseWindowSeconds(
+                                            stream.wssPort,
+                                            seconds
+                                        )
+                                    }
+                                    nowTimestamp={sharedNowTimestamp}
+                                    markedTimestamp={
+                                        marksTime ? markedTimestamp : undefined
+                                    }
+                                    onMarkTimestamp={
+                                        marksTime
+                                            ? setMarkedTimestamp
+                                            : undefined
+                                    }
+                                    onScrubTo={
+                                        marksTime ? seekToShowUpTo : undefined
+                                    }
+                                    sessionStartTimestamp={
+                                        sessionStartTimestamp
+                                    }
+                                    toggle={cardToggleOf(
+                                        streamCardKeyOf(device, stream)
+                                    )}
+                                />
+                            ))
+                        )}
                     </DevicePanel>
                 )
             })}
@@ -871,7 +942,18 @@ function sharedNowTimestampFor(
     return estimates.length > 0 ? Math.max(...estimates) : undefined
 }
 
+function contactAdviceFor(readings: ContactReading[]) {
+    if (readings.some(({ level }) => level === 'waiting')) {
+        return 'Waiting for data. If none arrives within 10 seconds, click Stop, then Connect.'
+    }
+
+    return readings.every(({ level }) => level === 'good')
+        ? 'All sensors have good contact.'
+        : 'Adjust the headband until every light is green.'
+}
+
 const deviceStatusRetryDelayMs = 1000
+const maxMsBetweenArrivals = 2000
 
 function retryDelayMsAfter(numFailedRetries: number) {
     return numFailedRetries < 10 ? 1000 : 10000

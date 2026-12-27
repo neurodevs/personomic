@@ -48,4 +48,5 @@ export const recordingAMuseSAthena: TourAction[] = [
     { target: (view) => view.getByRole('button', addBiosensor) },
     { target: (view) => view.getByRole('checkbox', { name: 'Record XDF' }) },
     { target: (view) => view.getByRole('button', { name: 'Connect' }) },
+    { target: (view) => view.getByRole('button', { name: /^Begin/ }) },
 ]
