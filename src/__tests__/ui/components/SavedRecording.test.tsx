@@ -11,6 +11,7 @@ export default class SavedRecordingTest extends AbstractPackageTest {
     private static tick: () => void
     private static numHides = 0
     private static numReveals = 0
+    private static numDeletes = 0
 
     protected static async beforeEach() {
         await super.beforeEach()
@@ -18,6 +19,7 @@ export default class SavedRecordingTest extends AbstractPackageTest {
         this.nowMs = 0
         this.numHides = 0
         this.numReveals = 0
+        this.numDeletes = 0
         this.tick = () => {}
         setClock(() => this.nowMs)
         setEverySecond((callback) => {
@@ -53,7 +55,7 @@ export default class SavedRecordingTest extends AbstractPackageTest {
     }
 
     @test()
-    protected static async keepStopsTheCountdown() {
+    protected static async keepLeavesOnlyThePathAndItsHideButton() {
         this.render()
 
         this.clickButton('Keep')
@@ -62,11 +64,21 @@ export default class SavedRecordingTest extends AbstractPackageTest {
         assert.isEqualDeep(
             {
                 countdown: this.countdown,
-                keep: screen.queryByRole('button', { name: 'Keep' }),
+                buttons: screen
+                    .getAllByRole('button')
+                    .map(
+                        (button) =>
+                            button.getAttribute('aria-label') ??
+                            button.textContent
+                    ),
                 numHides: this.numHides,
             },
-            { countdown: undefined, keep: null, numHides: 0 },
-            'Keep did not stop the countdown!'
+            {
+                countdown: undefined,
+                buttons: ['/data/a.xdf', 'Hide saved path'],
+                numHides: 0,
+            },
+            'Keep did not leave only the path and its hide button!'
         )
     }
 
@@ -78,6 +90,15 @@ export default class SavedRecordingTest extends AbstractPackageTest {
         this.clickButton('Hide saved path')
 
         assert.isEqual(this.numHides, 1, 'Could not hide once kept!')
+    }
+
+    @test()
+    protected static async deletesRecordingOnClickingDelete() {
+        this.render()
+
+        this.clickButton('Delete')
+
+        assert.isEqual(this.numDeletes, 1, 'Did not delete the recording!')
     }
 
     @test()
@@ -127,6 +148,7 @@ export default class SavedRecordingTest extends AbstractPackageTest {
                 isShown={isShown}
                 onReveal={() => this.numReveals++}
                 onHide={() => this.numHides++}
+                onDelete={() => this.numDeletes++}
             />
         )
     }

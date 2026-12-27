@@ -1904,6 +1904,43 @@ export default class SessionViewTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async deletesSavedRecordingAndHidesItsPath() {
+        this.stopWithSavedRecording()
+        this.clickDeleteRecording()
+
+        assert.isEqualDeep(
+            {
+                sent: this.lastSentMessage,
+                isShown: this.isRecordingShownFor('/data/a.xdf'),
+            },
+            {
+                sent: {
+                    command: 'deleteRecording',
+                    savedRecordPath: '/data/a.xdf',
+                },
+                isShown: false,
+            },
+            'Did not delete saved recording and hide its path!'
+        )
+    }
+
+    @test()
+    protected static async showsSavedRecordingAgainIfDeletingFails() {
+        this.stopWithSavedRecording()
+        this.clickDeleteRecording()
+        act(() => this.orchestratorSocket.receive({ error: 'No Trash.' }))
+
+        assert.isEqualDeep(
+            {
+                error: screen.queryByText('No Trash.') !== null,
+                isShown: this.isRecordingShownFor('/data/a.xdf'),
+            },
+            { error: true, isShown: true },
+            'Did not show saved recording again after deleting failed!'
+        )
+    }
+
+    @test()
     protected static async hidesSavedRecordingOnNextConnect() {
         this.stopWithSavedRecording()
         this.clickConnect()
@@ -1943,6 +1980,11 @@ export default class SessionViewTest extends AbstractPackageTest {
         act(() =>
             this.orchestratorSocket.receive({ savedRecordPath: '/data/a.xdf' })
         )
+    }
+
+    private static clickDeleteRecording() {
+        fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+        act(() => this.orchestratorSocket.open())
     }
 
     private static passSeconds(seconds: number) {

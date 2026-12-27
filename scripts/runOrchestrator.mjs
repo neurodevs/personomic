@@ -22,6 +22,7 @@ import {
     BiosensorStreamingOrchestrator,
     detectMuseModel,
 } from '@neurodevs/node-biosensors'
+import trash from 'trash'
 import { WebSocket, WebSocketServer } from 'ws'
 
 import followRecordedStreams from '../src/functions/followRecordedStreams.ts'
@@ -206,6 +207,24 @@ async function revealRecording() {
         : [path.dirname(xdfRecordPath)]
 
     await promisify(execFile)('open', args)
+}
+
+async function deleteRecording({ savedRecordPath }) {
+    const xdfRecordPath = lastSavedRecordPath
+
+    if (!xdfRecordPath || shownPathFor(xdfRecordPath) !== savedRecordPath) {
+        throw new Error(
+            'Only the last saved recording can be deleted here. Delete older ones in Finder.'
+        )
+    }
+
+    if (!existsSync(xdfRecordPath)) {
+        throw new Error('The recording is no longer there.')
+    }
+
+    await trash(xdfRecordPath, { glob: false })
+    lastSavedRecordPath = undefined
+    console.log(`Moved ${savedRecordPath} to the Trash`)
 }
 
 async function listVoices() {
@@ -720,6 +739,11 @@ async function handle(message) {
 
     if (command === 'revealRecording') {
         await revealRecording()
+        return {}
+    }
+
+    if (command === 'deleteRecording') {
+        await deleteRecording(request)
         return {}
     }
 

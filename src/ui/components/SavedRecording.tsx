@@ -9,6 +9,7 @@ const SavedRecording: React.FC<SavedRecordingProps> = ({
     isShown,
     onReveal,
     onHide,
+    onDelete,
 }) => {
     const [msLeft, setMsLeft] = useState(shownMs)
     const [isKept, setIsKept] = useState(false)
@@ -64,6 +65,14 @@ const SavedRecording: React.FC<SavedRecordingProps> = ({
                     >
                         Keep
                     </button>
+                    <button
+                        type="button"
+                        className="connect-devices__browse"
+                        title="Delete this recording (can be restored)"
+                        onClick={onDelete}
+                    >
+                        Delete
+                    </button>
                 </>
             )}
             <button
@@ -88,4 +97,5 @@ export interface SavedRecordingProps {
     isShown: boolean
     onReveal: () => void
     onHide: () => void
+    onDelete: () => void
 }

@@ -371,6 +371,25 @@ const SessionView: React.FC<SessionViewProps> = (props: SessionViewProps) => {
         )
     }
 
+    const deleteRecording = (savedRecordPath: string) => {
+        setSessionError(undefined)
+        setSavedRecordPath(undefined)
+
+        const showAgainWith = (error: string) => {
+            setSavedRecordPath(savedRecordPath)
+            setSessionError(error)
+        }
+
+        sendToOrchestrator<OrchestratorReply>(
+            { command: 'deleteRecording', savedRecordPath },
+            {
+                onReply: ({ error }) => error && showAgainWith(error),
+                onUnreachable: () =>
+                    showAgainWith(orchestratorUnreachableMessage),
+            }
+        )
+    }
+
     const restoreRunningSession = (running: RunningSession) => {
         const { devices, xdfRecordPath, xdfHeaderInfo } = running
 
@@ -784,6 +803,7 @@ const SessionView: React.FC<SessionViewProps> = (props: SessionViewProps) => {
                         isShown={!isLocked}
                         onReveal={revealRecording}
                         onHide={() => setSavedRecordPath(undefined)}
+                        onDelete={() => deleteRecording(savedRecordPath)}
                     />
                 )}
                 {sessionError && (

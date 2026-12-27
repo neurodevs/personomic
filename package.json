@@ -80,6 +80,7 @@
     "jest-circus": "^29.7.0",
     "jest-environment-jsdom": "^29.7.0",
     "prettier": "^3.9.6",
+    "trash": "^10.1.1",
     "typescript": "~6.0.3",
     "vite": "^7.3.6",
     "ws": "^8.22.0"
