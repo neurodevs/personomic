@@ -3512,6 +3512,49 @@ input.event-markers__name,
   padding-right: 0;
 }
 
+.files__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.files__sort svg {
+  fill: currentColor;
+}
+
+.files__sort path {
+  opacity: 0.4;
+}
+
+.files__sort:hover,
+.files__sort:focus-visible,
+th[aria-sort] .files__sort {
+  color: var(--text-primary);
+}
+
+.files__sort:focus-visible {
+  outline: 1px solid rgba(255, 255, 255, 0.3);
+  outline-offset: 2px;
+}
+
+th[aria-sort='ascending'] .files__sort-up,
+th[aria-sort='descending'] .files__sort-down {
+  opacity: 1;
+}
+
+th[aria-sort='ascending'] .files__sort-down,
+th[aria-sort='descending'] .files__sort-up {
+  opacity: 0.2;
+}
+
 .files__name {
   color: var(--text-primary);
 }

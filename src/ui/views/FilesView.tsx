@@ -13,6 +13,10 @@ const FilesView: React.FC<FilesViewProps> = ({ onPlay }) => {
     const [error, setError] = useState<string>()
     const [opening, setOpening] = useState<ListedRecording>()
     const [isEmptyHidden, setIsEmptyHidden] = useState(false)
+    const [sorting, setSorting] = useState<Sorting>({
+        columnName: 'Recorded',
+        isDescending: true,
+    })
     const [selectedKeys, setSelectedKeys] = useState<string[]>([])
     const [isMoving, setIsMoving] = useState(false)
 
@@ -88,9 +92,19 @@ const FilesView: React.FC<FilesViewProps> = ({ onPlay }) => {
         )
     }
 
+    const sortBy = ({ name, startsDescending = false }: Column) =>
+        setSorting((previous) => ({
+            columnName: name,
+            isDescending:
+                previous.columnName === name
+                    ? !previous.isDescending
+                    : startsDescending,
+        }))
+
     const shown = (recordings ?? [])
         .filter((recording) => !isEmptyHidden || !isEmpty(recording))
-        .sort((a, b) => recordedAtMs(b) - recordedAtMs(a))
+        .sort(newestFirst)
+        .sort(orderBy(sorting))
     const selectable = shown.filter(({ isBeingRecorded }) => !isBeingRecorded)
     const selected = selectable.filter((recording) =>
         selectedKeys.includes(keyOf(recording))
@@ -172,10 +186,17 @@ const FilesView: React.FC<FilesViewProps> = ({ onPlay }) => {
                                         }
                                     />
                                 </th>
-                                {columnNames.map((name) => (
-                                    <th key={name} scope="col">
-                                        {name}
-                                    </th>
+                                {columns.map((column) => (
+                                    <SortableHeader
+                                        key={column.name}
+                                        name={column.name}
+                                        direction={
+                                            sorting.columnName === column.name
+                                                ? directionOf(sorting)
+                                                : undefined
+                                        }
+                                        onSort={() => sortBy(column)}
+                                    />
                                 ))}
                             </tr>
                         </thead>
@@ -202,15 +223,47 @@ const FilesView: React.FC<FilesViewProps> = ({ onPlay }) => {
 
 export default FilesView
 
-const columnNames = [
-    'Name',
-    'Recorded',
-    'Length',
-    'Size',
-    'Devices',
-    'Folder',
-    'Problems',
+const columns: Column[] = [
+    { name: 'Name', valueOf: ({ fileName }) => nameOf(fileName) },
+    { name: 'Recorded', valueOf: recordedAtMs, startsDescending: true },
+    {
+        name: 'Length',
+        valueOf: ({ report }) => secondsIn(report?.length),
+        startsDescending: true,
+    },
+    {
+        name: 'Size',
+        valueOf: ({ sizeBytes }) => sizeBytes,
+        startsDescending: true,
+    },
+    {
+        name: 'Devices',
+        valueOf: ({ report }) => report?.deviceNames.length ?? 0,
+        startsDescending: true,
+    },
+    { name: 'Folder', valueOf: ({ folder }) => folder },
+    {
+        name: 'Problems',
+        valueOf: ({ report }) => report?.problems.length ?? 0,
+        startsDescending: true,
+    },
 ]
+
+const SortableHeader: React.FC<SortableHeaderProps> = ({
+    name,
+    direction,
+    onSort,
+}) => (
+    <th scope="col" aria-sort={direction}>
+        <button type="button" className="files__sort" onClick={onSort}>
+            {name}
+            <svg width={8} height={12} viewBox="0 0 8 12" aria-hidden="true">
+                <path className="files__sort-up" d="M4 1l3 4H1z" />
+                <path className="files__sort-down" d="M4 11L1 7h6z" />
+            </svg>
+        </button>
+    </th>
+)
 
 const RecordingRow: React.FC<RecordingRowProps> = (props) => {
     const { isSelected, onToggleSelected, isOpening, onOpen, ...recording } =
@@ -287,7 +340,7 @@ const RecordingRow: React.FC<RecordingRowProps> = (props) => {
             </tr>
             {isOpen && (
                 <tr className="files__details">
-                    <td colSpan={columnNames.length + 1}>
+                    <td colSpan={columns.length + 1}>
                         {problems.map(({ detail }) => (
                             <p key={detail}>{detail}</p>
                         ))}
@@ -382,6 +435,33 @@ const FlagIcon: React.FC = () => (
     </svg>
 )
 
+function newestFirst(a: ListedRecording, b: ListedRecording) {
+    return recordedAtMs(b) - recordedAtMs(a)
+}
+
+function orderBy({ columnName, isDescending }: Sorting) {
+    const { valueOf } = columns.find(({ name }) => name === columnName)!
+    const sign = isDescending ? -1 : 1
+
+    return (a: ListedRecording, b: ListedRecording) =>
+        sign * compared(valueOf(a), valueOf(b))
+}
+
+function compared(a: string | number, b: string | number) {
+    return typeof a === 'number' && typeof b === 'number'
+        ? a - b
+        : String(a).localeCompare(String(b))
+}
+
+function directionOf({ isDescending }: Sorting) {
+    return isDescending ? 'descending' : 'ascending'
+}
+
+function secondsIn(length = '0:00') {
+    const [minutes, seconds] = length.split(':').map(Number)
+    return minutes * 60 + seconds
+}
+
 function keyOf({ folder, fileName }: ListedRecording) {
     return `${folder}/${fileName}`
 }
@@ -441,6 +521,23 @@ function sizeText(numBytes: number) {
 
 export interface FilesViewProps {
     onPlay: (recording: File) => void
+}
+
+interface Column {
+    name: string
+    valueOf: (recording: ListedRecording) => string | number
+    startsDescending?: boolean
+}
+
+interface Sorting {
+    columnName: string
+    isDescending: boolean
+}
+
+interface SortableHeaderProps {
+    name: string
+    direction?: 'ascending' | 'descending'
+    onSort: () => void
 }
 
 type MoveCommand = 'archiveRecordings' | 'deleteRecordings'

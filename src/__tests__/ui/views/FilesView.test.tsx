@@ -96,6 +96,113 @@ export default class FilesViewTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async sortsByEachColumnBothWays() {
+        const problem = { flag: 'Gaps', detail: 'Gaps in ECG.' }
+        this.renderWith([
+            this.recording({
+                fileName: 'b_2026-10-07_10-00-00.xdf',
+                folder: '/2',
+                sizeBytes: 3000,
+                report: this.report({
+                    length: '10:00',
+                    deviceNames: ['Muse 2', 'Muse 2'],
+                }),
+            }),
+            this.recording({
+                fileName: 'C_2026-10-08_10-00-00.xdf',
+                folder: '/1',
+                sizeBytes: 1000,
+                report: this.report({ length: '9:59', problems: [problem] }),
+            }),
+            this.recording({
+                fileName: 'a_2026-10-09_10-00-00.xdf',
+                folder: '/3',
+                sizeBytes: 2000,
+                report: this.report({
+                    length: '0:05',
+                    deviceNames: ['Muse 2'],
+                    problems: [problem, { ...problem, flag: 'No data' }],
+                }),
+            }),
+        ])
+
+        const orders = [
+            'Name',
+            'Recorded',
+            'Length',
+            'Size',
+            'Devices',
+            'Folder',
+            'Problems',
+        ].map((column) => {
+            this.click(column)
+            const first = this.names.join('')
+            this.click(column)
+            return [column, first, this.names.join('')]
+        })
+
+        assert.isEqualDeep(
+            orders,
+            [
+                ['Name', 'abC', 'Cba'],
+                ['Recorded', 'aCb', 'bCa'],
+                ['Length', 'bCa', 'aCb'],
+                ['Size', 'baC', 'Cab'],
+                ['Devices', 'baC', 'Cab'],
+                ['Folder', 'Cba', 'abC'],
+                ['Problems', 'aCb', 'bCa'],
+            ],
+            'Did not sort by each column both ways!'
+        )
+    }
+
+    @test()
+    protected static async tellsWhichColumnIsSortedAndHow() {
+        this.renderWith(this.threeRecordings)
+        const atFirst = this.sortedColumns
+        this.click('Recorded')
+        const reversed = this.sortedColumns
+        this.click('Size')
+
+        assert.isEqualDeep(
+            [atFirst, reversed, this.sortedColumns],
+            [
+                [['Recorded', 'descending']],
+                [['Recorded', 'ascending']],
+                [['Size', 'descending']],
+            ],
+            'Did not tell which column is sorted and how!'
+        )
+    }
+
+    @test()
+    protected static async showsNewestFirstAmongEqualRecordings() {
+        this.renderWith([
+            this.recording({ fileName: 'old_2026-10-07_10-00-00.xdf' }),
+            this.recording({ fileName: 'new_2026-10-09_10-00-00.xdf' }),
+        ])
+        this.click('Size')
+        const descending = this.names
+        this.click('Size')
+
+        assert.isEqualDeep(
+            [descending, this.names],
+            [
+                ['new', 'old'],
+                ['new', 'old'],
+            ],
+            'Did not show newest first among equal recordings!'
+        )
+    }
+
+    private static get sortedColumns() {
+        return [...document.querySelectorAll('th[aria-sort]')].map((header) => [
+            header.textContent,
+            header.getAttribute('aria-sort'),
+        ])
+    }
+
+    @test()
     protected static async flagsProblemsAndExplainsThemOnClick() {
         this.renderWith([
             this.recording({
