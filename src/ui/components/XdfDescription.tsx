@@ -1,13 +1,12 @@
 import React, { useState } from 'react'
 
 import { DescElement } from '../../functions/readXdfRecording'
+import XdfCard from './XdfCard'
 
 const XdfDescription: React.FC<XdfDescriptionProps> = ({
     header = [],
     devices,
 }) => {
-    const [isExpanded, setIsExpanded] = useState(false)
-
     const describedDevices = devices.map(({ label, streams }) => ({
         label,
         streams: streams
@@ -42,16 +41,8 @@ const XdfDescription: React.FC<XdfDescriptionProps> = ({
         .filter(({ streams }) => streams.length > 0)
 
     return (
-        <section className="xdf-description">
-            <button
-                type="button"
-                className="xdf-description__toggle"
-                aria-expanded={isExpanded}
-                onClick={() => setIsExpanded((wasExpanded) => !wasExpanded)}
-            >
-                XDF description
-            </button>
-            {isExpanded && header.length > 0 && (
+        <XdfCard title="XDF description">
+            {header.length > 0 && (
                 <div className="xdf-description__stream">
                     <h3 className="xdf-description__stream-name">
                         File header
@@ -59,7 +50,7 @@ const XdfDescription: React.FC<XdfDescriptionProps> = ({
                     <DescElements elements={withJsonLast(header)} />
                 </div>
             )}
-            {isExpanded && sharedByStreams.length > 0 && (
+            {sharedByStreams.length > 0 && (
                 <div className="xdf-description__stream">
                     <h3 className="xdf-description__stream-name">
                         All streams
@@ -67,28 +58,25 @@ const XdfDescription: React.FC<XdfDescriptionProps> = ({
                     <DescElements elements={sharedByStreams} />
                 </div>
             )}
-            {isExpanded &&
-                ownByDevice.map(({ label, streams }) => (
-                    <div
-                        key={label}
-                        role="group"
-                        aria-label={label}
-                        className="xdf-description__device"
-                    >
-                        <h3 className="xdf-description__device-name">
-                            {label}
-                        </h3>
-                        {streams.map(({ name, elements }) => (
-                            <div key={name} className="xdf-description__stream">
-                                <h4 className="xdf-description__stream-name">
-                                    {name}
-                                </h4>
-                                <DescElements elements={elements} />
-                            </div>
-                        ))}
-                    </div>
-                ))}
-        </section>
+            {ownByDevice.map(({ label, streams }) => (
+                <div
+                    key={label}
+                    role="group"
+                    aria-label={label}
+                    className="xdf-description__device"
+                >
+                    <h3 className="xdf-description__device-name">{label}</h3>
+                    {streams.map(({ name, elements }) => (
+                        <div key={name} className="xdf-description__stream">
+                            <h4 className="xdf-description__stream-name">
+                                {name}
+                            </h4>
+                            <DescElements elements={elements} />
+                        </div>
+                    ))}
+                </div>
+            ))}
+        </XdfCard>
     )
 }
 

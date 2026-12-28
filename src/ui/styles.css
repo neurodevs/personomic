@@ -2972,43 +2972,86 @@ input.event-markers__name,
   cursor: grabbing;
 }
 
-.xdf-description {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 0 4px;
+.xdf-card {
+  border: 1px dashed var(--border-strong);
+  border-radius: 20px;
 }
 
-.xdf-description__toggle {
-  align-self: flex-start;
-  padding: 0;
+.xdf-card__header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 14px 20px;
   border: 0;
+  border-radius: inherit;
   background: none;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   font: inherit;
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.18em;
+  text-align: left;
   text-transform: uppercase;
   cursor: pointer;
 }
 
-.xdf-description__toggle::before {
-  display: inline-block;
-  margin-right: 8px;
-  content: '▸';
+.xdf-card__header:focus-visible {
+  outline: none;
+}
+
+.xdf-card__header > svg {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.xdf-card__chevron {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin: 0 -4px 0 -6px;
+  border-radius: 6px;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.xdf-card__header:hover .xdf-card__chevron,
+.xdf-card__header:focus-visible .xdf-card__chevron {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-primary);
+}
+
+.xdf-card__chevron svg {
   transition: transform 0.15s ease;
 }
 
-.xdf-description__toggle[aria-expanded='true']::before {
-  transform: rotate(90deg);
+.xdf-card__header[aria-expanded='false'] .xdf-card__chevron svg {
+  transform: rotate(-90deg);
 }
 
-.xdf-description__toggle:hover,
-.xdf-description__toggle:focus-visible,
-.xdf-description__toggle[aria-expanded='true'] {
-  color: var(--text-secondary);
-  outline: none;
+.xdf-card__contents {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 0 16px 16px;
+}
+
+@media (max-width: 600px) {
+  .xdf-card {
+    border-radius: 16px;
+  }
+
+  .xdf-card__header {
+    padding: 12px;
+  }
+
+  .xdf-card__contents {
+    padding: 0 8px 8px;
+  }
 }
 
 .xdf-description__device {
@@ -3156,13 +3199,6 @@ input.event-markers__name,
 }
 
 .raw-xdf-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 0 4px;
-}
-
-.raw-xdf-panel__card {
   border: 1px solid var(--border);
   border-radius: 14px;
 }

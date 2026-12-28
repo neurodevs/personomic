@@ -14,6 +14,7 @@ import { DeviceIdentifier, ScannedIdentifier } from './IdentifierInput'
 import MissingDataAlert from './MissingDataAlert'
 import RawXdf from './RawXdf'
 import WindowPicker from './WindowPicker'
+import XdfCard from './XdfCard'
 import XdfDescription, { DescribedStream } from './XdfDescription'
 import StreamPlot, {
     BandPowerOptions,
@@ -135,7 +136,6 @@ const StreamMonitor: React.FC<StreamMonitorProps> = (
     const [chosenWindowSecondsForAll, setChosenWindowSecondsForAll] =
         useState<number>()
     const [gatewayDevices, setGatewayDevices] = useState<GatewayDevice[]>([])
-    const [isRawXdfOpen, setIsRawXdfOpen] = useState(false)
     const [isGatewayConnected, setIsGatewayConnected] = useState(false)
     const [runOutDevices, setRunOutDevices] = useState<boolean[]>([])
     const [markedTimestamp, setMarkedTimestamp] = useState<number>()
@@ -812,21 +812,11 @@ const StreamMonitor: React.FC<StreamMonitorProps> = (
                 />
             )}
             {recording?.chunks && (
-                <div className="raw-xdf-panel">
-                    <button
-                        type="button"
-                        className="xdf-description__toggle"
-                        aria-expanded={isRawXdfOpen}
-                        onClick={() => setIsRawXdfOpen(!isRawXdfOpen)}
-                    >
-                        Raw XDF
-                    </button>
-                    {isRawXdfOpen && (
-                        <div className="raw-xdf-panel__card">
-                            <RawXdf chunks={recording.chunks} />
-                        </div>
-                    )}
-                </div>
+                <XdfCard title="Raw XDF">
+                    <div className="raw-xdf-panel">
+                        <RawXdf chunks={recording.chunks} />
+                    </div>
+                </XdfCard>
             )}
             {devices.map((device) => {
                 const status = statusAfterReconnect(
