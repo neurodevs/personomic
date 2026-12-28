@@ -2143,10 +2143,10 @@
     ffi-rs "^1.3.2"
     koffi "^3.0.1"
 
-"@neurodevs/node-biosensors@^10.0.0":
-  version "10.0.0"
-  resolved "https://registry.yarnpkg.com/@neurodevs/node-biosensors/-/node-biosensors-10.0.0.tgz#8550c190b5599a9858f02ec42127af26fb11670f"
-  integrity sha512-1/v4ZhSPStabtTwmcYMy+vngUozNyjzsZca5tRMbWxo2WL2UcLEhJO+tGHDdFeo+JPIWhLHRjtg7yhgi6FeBrg==
+"@neurodevs/node-biosensors@^10.0.1":
+  version "10.0.1"
+  resolved "https://registry.yarnpkg.com/@neurodevs/node-biosensors/-/node-biosensors-10.0.1.tgz#4b903c2154985ea5a4ae0a7f5a5328677b6ec551"
+  integrity sha512-+YOfvfbrK4xzdVQH49Vp3d9soX9cROQerk8T6rQHEZ7vQR2w7Q1aRnEiLckneDmEOaSKO3PxkheZngSNh1H5Gw==
   dependencies:
     ftdi-d2xx "^1.3.1"
     koffi "^3.0.2"
