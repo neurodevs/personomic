@@ -233,7 +233,7 @@ const FilesView: React.FC<FilesViewProps> = ({ onPlay }) => {
                             Select empty
                         </label>
                     )}
-                    {recordings && recordings.length > 0 && (
+                    {recordings?.some(isEmpty) && (
                         <label className="files__option">
                             <input
                                 type="checkbox"

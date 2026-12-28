@@ -705,6 +705,33 @@ export default class FilesViewTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async offersToHideEmptyOnlyWhileThereAreSome() {
+        const [a, b, c, d] = this.twoEmptyAmongFour
+        this.renderWith([a, b, c, d])
+        const withEmpty = this.isHideEmptyOffered
+
+        this.toggleSelectEmpty()
+        this.click('Archive')
+        act(() => this.socket?.open())
+        act(() => this.socket?.receive({}))
+        act(() => this.socket?.receive({ recordings: [a, c] }))
+
+        assert.isEqualDeep(
+            {
+                withEmpty,
+                withoutEmpty: this.isHideEmptyOffered,
+                names: this.names,
+            },
+            { withEmpty: true, withoutEmpty: false, names: ['a', 'c'] },
+            'Did not offer to hide empty recordings only while there are some!'
+        )
+    }
+
+    private static get isHideEmptyOffered() {
+        return screen.queryByRole('checkbox', { name: 'Hide empty' }) !== null
+    }
+
+    @test()
     protected static async deselectsOnlyEmptyRecordingsWhenUnchecked() {
         this.renderWith(this.twoEmptyAmongFour)
         const before = this.selectEmpty.checked
