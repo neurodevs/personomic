@@ -204,11 +204,12 @@ const FilesView: React.FC<FilesViewProps> = ({ onPlay }) => {
                                     isMoving || downloadProgress !== undefined
                                 }
                                 onDownload={() => void downloadSelected()}
-                                onArchive={
-                                    isArchived
-                                        ? undefined
-                                        : () =>
-                                              moveSelected('archiveRecordings')
+                                isArchived={isArchived}
+                                onArchive={() =>
+                                    moveSelected('archiveRecordings')
+                                }
+                                onRestore={() =>
+                                    moveSelected('restoreRecordings')
                                 }
                                 onDelete={() =>
                                     moveSelected('deleteRecordings')
@@ -467,7 +468,9 @@ const SelectionActions: React.FC<SelectionActionsProps> = ({
     downloadProgress,
     isBusy,
     onDownload,
+    isArchived,
     onArchive,
+    onRestore,
     onDelete,
 }) => {
     const [isConfirming, setIsConfirming] = useState(false)
@@ -511,7 +514,17 @@ const SelectionActions: React.FC<SelectionActionsProps> = ({
                     >
                         Download
                     </button>
-                    {onArchive && (
+                    {isArchived ? (
+                        <button
+                            type="button"
+                            className="connect-devices__browse"
+                            title="Move back out of the Archive folder"
+                            disabled={isBusy}
+                            onClick={onRestore}
+                        >
+                            Restore
+                        </button>
+                    ) : (
                         <button
                             type="button"
                             className="connect-devices__browse"
@@ -685,14 +698,17 @@ interface Listing {
     errorToKeep?: string
 }
 
-type MoveCommand = 'archiveRecordings' | 'deleteRecordings'
+type MoveCommand =
+    'archiveRecordings' | 'restoreRecordings' | 'deleteRecordings'
 
 interface SelectionActionsProps {
     numSelected: number
     downloadProgress?: string
     isBusy: boolean
     onDownload: () => void
-    onArchive?: () => void
+    isArchived: boolean
+    onArchive: () => void
+    onRestore: () => void
     onDelete: () => void
 }
 

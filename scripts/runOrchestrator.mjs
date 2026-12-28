@@ -382,14 +382,26 @@ async function archiveRecordings({ recordings }, origin) {
     return await moveEach(recordings, origin, async (filePath) => {
         const archive = path.join(path.dirname(filePath), ARCHIVE_FOLDER)
         await mkdir(archive, { recursive: true })
-
-        const archivedAs = unusedFileNameFor(
-            path.basename(filePath, '.xdf'),
-            archive,
-            '.xdf'
-        )
-        await rename(filePath, path.join(archive, archivedAs))
+        await moveInto(archive, filePath)
     })
+}
+
+async function restoreRecordings({ recordings }, origin) {
+    return await moveEach(recordings, origin, async (filePath) => {
+        const archive = path.dirname(filePath)
+
+        if (path.basename(archive) !== ARCHIVE_FOLDER) {
+            throw new Error(`${path.basename(filePath)} is not archived.`)
+        }
+
+        await moveInto(path.dirname(archive), filePath)
+    })
+}
+
+async function moveInto(directory, filePath) {
+    const stem = path.basename(filePath, '.xdf')
+    const fileName = unusedFileNameFor(stem, directory, '.xdf')
+    await rename(filePath, path.join(directory, fileName))
 }
 
 async function deleteRecordings({ recordings }, origin) {
@@ -969,6 +981,10 @@ async function handle(message, origin) {
 
     if (command === 'archiveRecordings') {
         return await archiveRecordings(request, origin)
+    }
+
+    if (command === 'restoreRecordings') {
+        return await restoreRecordings(request, origin)
     }
 
     if (command === 'deleteRecordings') {

@@ -568,16 +568,33 @@ export default class FilesViewTest extends AbstractPackageTest {
     }
 
     @test()
-    protected static async doesNotOfferToArchiveArchivedRecordings() {
+    protected static async restoresArchivedRecordingsInsteadOfArchiving() {
         this.renderWith([])
         this.toggleArchived()
         act(() => this.socket?.receive({ recordings: this.threeRecordings }))
-        this.select('a.xdf')
+        this.select('a.xdf', 'c.xdf')
+        const actions = this.actions
+
+        this.click('Restore')
+        act(() => this.socket?.open())
+        const restore = this.lastSent
+        act(() => this.socket?.receive({}))
+        act(() => this.socket?.open())
 
         assert.isEqualDeep(
-            this.actions,
-            ['1 selected', 'Download', 'Delete'],
-            'Offered to archive archived recordings!'
+            { actions, restore, next: this.lastSent.command },
+            {
+                actions: ['2 selected', 'Download', 'Restore', 'Delete'],
+                restore: {
+                    command: 'restoreRecordings',
+                    recordings: ['a.xdf', 'c.xdf'].map((fileName) => ({
+                        folder: '~/Personomic/Sessions',
+                        fileName,
+                    })),
+                },
+                next: 'listArchivedRecordings',
+            },
+            'Did not restore archived recordings instead of archiving!'
         )
     }
 
