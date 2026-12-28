@@ -125,7 +125,7 @@ function isCutShort(
 function streamFrom(headerXml: string): XdfStream {
     const type = textOf('type', headerXml) ?? ''
     const channelCount = Number(textOf('channel_count', headerXml))
-    const labels = allTextsOf('label', headerXml)
+    const labels = withCorrectAthenaOptics(allTextsOf('label', headerXml))
 
     return {
         name: textOf('name', headerXml) ?? '',
@@ -148,6 +148,37 @@ function streamFrom(headerXml: string): XdfStream {
         desc: descIn(headerXml),
     }
 }
+
+// node-biosensors up to 10.0.1 gave the Athena's optics channels each other's
+// names, always in this order.
+function withCorrectAthenaOptics(labels: string[]) {
+    const isMislabeled =
+        labels.length === athenaOpticsCorrections.length &&
+        athenaOpticsCorrections.every(([wrong], i) => labels[i] === wrong)
+
+    return isMislabeled
+        ? athenaOpticsCorrections.map(([, correct]) => correct)
+        : labels
+}
+
+const athenaOpticsCorrections = [
+    ['OPTICS_LO_NIR', 'OPTICS_LI_RED'],
+    ['OPTICS_RO_NIR', 'OPTICS_RI_RED'],
+    ['OPTICS_LO_IR', 'OPTICS_LO_RED'],
+    ['OPTICS_RO_IR', 'OPTICS_RO_RED'],
+    ['OPTICS_LI_NIR', 'OPTICS_LI_AMB'],
+    ['OPTICS_RI_NIR', 'OPTICS_RI_AMB'],
+    ['OPTICS_LI_IR', 'OPTICS_LO_AMB'],
+    ['OPTICS_RI_IR', 'OPTICS_RO_AMB'],
+    ['OPTICS_LO_RED', 'OPTICS_LI_NIR'],
+    ['OPTICS_RO_RED', 'OPTICS_RI_NIR'],
+    ['OPTICS_LO_AMB', 'OPTICS_LO_NIR'],
+    ['OPTICS_RO_AMB', 'OPTICS_RO_NIR'],
+    ['OPTICS_LI_RED', 'OPTICS_LI_IR'],
+    ['OPTICS_RI_RED', 'OPTICS_RI_IR'],
+    ['OPTICS_LI_AMB', 'OPTICS_LO_IR'],
+    ['OPTICS_RI_AMB', 'OPTICS_RO_IR'],
+]
 
 function descIn(headerXml: string) {
     const desc = elementIn(headerXml, 'info > desc')

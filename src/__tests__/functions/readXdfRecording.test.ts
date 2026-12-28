@@ -44,6 +44,75 @@ export default class ReadXdfRecordingTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async correctsMislabeledAthenaOpticsOfOlderRecordings() {
+        assert.isEqualDeep(
+            this.channelNamesReadFrom(this.mislabeledAthenaOptics),
+            this.athenaOptics,
+            'Did not correct mislabeled Athena optics of older recordings!'
+        )
+    }
+
+    @test()
+    protected static async keepsAthenaOpticsThatAreLabeledCorrectly() {
+        assert.isEqualDeep(
+            this.channelNamesReadFrom(this.athenaOptics),
+            this.athenaOptics,
+            'Did not keep Athena optics that are labeled correctly!'
+        )
+    }
+
+    private static channelNamesReadFrom(channelNames: string[]) {
+        const samples = [channelNames.map((_, index) => index)]
+        const [stream] = this.streamsReadFrom([
+            {
+                type: 'PPG',
+                channelNames,
+                chunks: [{ samples, timestamps: [10] }],
+            },
+        ])
+
+        return stream.channelNames
+    }
+
+    private static readonly mislabeledAthenaOptics = [
+        'OPTICS_LO_NIR',
+        'OPTICS_RO_NIR',
+        'OPTICS_LO_IR',
+        'OPTICS_RO_IR',
+        'OPTICS_LI_NIR',
+        'OPTICS_RI_NIR',
+        'OPTICS_LI_IR',
+        'OPTICS_RI_IR',
+        'OPTICS_LO_RED',
+        'OPTICS_RO_RED',
+        'OPTICS_LO_AMB',
+        'OPTICS_RO_AMB',
+        'OPTICS_LI_RED',
+        'OPTICS_RI_RED',
+        'OPTICS_LI_AMB',
+        'OPTICS_RI_AMB',
+    ]
+
+    private static readonly athenaOptics = [
+        'OPTICS_LI_RED',
+        'OPTICS_RI_RED',
+        'OPTICS_LO_RED',
+        'OPTICS_RO_RED',
+        'OPTICS_LI_AMB',
+        'OPTICS_RI_AMB',
+        'OPTICS_LO_AMB',
+        'OPTICS_RO_AMB',
+        'OPTICS_LI_NIR',
+        'OPTICS_RI_NIR',
+        'OPTICS_LO_NIR',
+        'OPTICS_RO_NIR',
+        'OPTICS_LI_IR',
+        'OPTICS_RI_IR',
+        'OPTICS_LO_IR',
+        'OPTICS_RO_IR',
+    ]
+
+    @test()
     protected static async readsSamplesOfEveryChunkInOrderWithTimestamps() {
         const [stream] = this.streamsReadFrom([
             {

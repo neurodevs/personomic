@@ -204,22 +204,22 @@ const athenaImuChannels = [
 ]
 
 const athenaOpticsChannels = [
-    'OPTICS_LO_NIR',
-    'OPTICS_RO_NIR',
-    'OPTICS_LO_IR',
-    'OPTICS_RO_IR',
-    'OPTICS_LI_NIR',
-    'OPTICS_RI_NIR',
-    'OPTICS_LI_IR',
-    'OPTICS_RI_IR',
-    'OPTICS_LO_RED',
-    'OPTICS_RO_RED',
-    'OPTICS_LO_AMB',
-    'OPTICS_RO_AMB',
     'OPTICS_LI_RED',
     'OPTICS_RI_RED',
+    'OPTICS_LO_RED',
+    'OPTICS_RO_RED',
     'OPTICS_LI_AMB',
     'OPTICS_RI_AMB',
+    'OPTICS_LO_AMB',
+    'OPTICS_RO_AMB',
+    'OPTICS_LI_NIR',
+    'OPTICS_RI_NIR',
+    'OPTICS_LO_NIR',
+    'OPTICS_RO_NIR',
+    'OPTICS_LI_IR',
+    'OPTICS_RI_IR',
+    'OPTICS_LO_IR',
+    'OPTICS_RO_IR',
 ]
 
 function streamOf(

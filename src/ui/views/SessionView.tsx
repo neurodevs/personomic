@@ -65,9 +65,9 @@ const streamOptions: Record<string, StreamOptions> = {
         detectPeaks: {
             channels: [
                 'INFRARED',
-                'OPTICS_RO_NIR',
-                'OPTICS_RO_RED',
                 'OPTICS_RI_RED',
+                'OPTICS_RI_NIR',
+                'OPTICS_RI_IR',
             ],
             heartRateWindowSeconds: 30,
             hrvWindowSeconds: 300,

@@ -394,7 +394,7 @@ export default class SessionViewTest extends AbstractPackageTest {
 
         assert.isEqualDeep(
             lastStreamMonitorProps?.streamOptions?.PPG?.detectPeaks?.channels,
-            ['INFRARED', 'OPTICS_RO_NIR', 'OPTICS_RO_RED', 'OPTICS_RI_RED'],
+            ['INFRARED', 'OPTICS_RI_RED', 'OPTICS_RI_NIR', 'OPTICS_RI_IR'],
             'Did not detect peaks on infrared PPG and Athena pulse optics!'
         )
     }

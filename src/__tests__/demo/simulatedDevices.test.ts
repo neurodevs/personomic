@@ -120,6 +120,23 @@ export default class SimulatedDevicesTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async ordersAthenaOpticsLikeTheRealDevice() {
+        const { channelNames } = simulatedDeviceOf(
+            'Muse S Athena'
+        )!.streams.find(({ type }) => type === 'PPG')!
+
+        assert.isEqualDeep(
+            channelNames,
+            ['RED', 'AMB', 'NIR', 'IR'].flatMap((light) =>
+                ['LI', 'RI', 'LO', 'RO'].map(
+                    (sensor) => `OPTICS_${sensor}_${light}`
+                )
+            ),
+            'Did not order Athena optics like the real device!'
+        )
+    }
+
+    @test()
     protected static async givesOneValuePerChannelForEachSample() {
         this.eachStream(({ deviceName, type, channelNames, sampleAt }) => {
             assert.isEqual(
