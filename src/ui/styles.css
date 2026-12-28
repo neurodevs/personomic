@@ -3601,6 +3601,10 @@ th[aria-sort='descending'] .files__sort-up {
   color: var(--text-primary);
 }
 
+.files__name--default {
+  color: var(--text-muted);
+}
+
 .files__play {
   display: flex;
   align-items: center;
@@ -3619,6 +3623,7 @@ th[aria-sort='descending'] .files__sort-up {
 
 .files__play:hover,
 .files__play:focus-visible {
+  color: var(--text-primary);
   text-decoration: underline;
   text-underline-offset: 3px;
   outline: none;
@@ -3652,6 +3657,29 @@ div.files__name {
   color: var(--text-muted);
   font-family: var(--font-mono);
   font-size: 11px;
+}
+
+.files__open-folder {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.files__open-folder:hover,
+.files__open-folder:focus-visible {
+  color: var(--text-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  outline: none;
 }
 
 .files__fixed {

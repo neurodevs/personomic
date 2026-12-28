@@ -84,6 +84,36 @@ export default class FilesViewTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async graysOutOnlyDefaultNames() {
+        const empty = this.report({
+            problems: [{ flag: 'Empty', detail: 'No data recorded.' }],
+        })
+        this.renderWith([
+            this.recording({ fileName: 'session_2026-10-04_10-00-00.xdf' }),
+            this.recording({
+                fileName: 'session_2026-10-03_10-00-00.xdf',
+                report: empty,
+            }),
+            this.recording({ fileName: 'tilt_2026-10-02_10-00-00.xdf' }),
+            this.recording({ fileName: 'session-2_2026-10-01_10-00-00.xdf' }),
+        ])
+
+        assert.isEqualDeep(
+            [...document.querySelectorAll('.files__name')].map((name) => [
+                name.textContent,
+                name.classList.contains('files__name--default'),
+            ]),
+            [
+                ['session', true],
+                ['session', true],
+                ['tilt', false],
+                ['session-2', false],
+            ],
+            'Did not gray out only default names!'
+        )
+    }
+
+    @test()
     protected static async showsNewestRecordingFirst() {
         this.renderWith([
             this.recording({ fileName: 'old_2026-10-07_10-00-00.xdf' }),
@@ -314,6 +344,73 @@ export default class FilesViewTest extends AbstractPackageTest {
             this.rows[0]?.at(-2),
             '/Volumes/lab',
             'Did not show full path of folder outside Personomic!'
+        )
+    }
+
+    @test()
+    protected static async shortensWindowsFoldersInsidePersonomic() {
+        this.renderWith([this.recording({ folder: '~\\Personomic\\Sessions' })])
+
+        assert.isEqual(
+            this.rows[0]?.at(-2),
+            'Sessions',
+            'Did not shorten Windows folder inside Personomic!'
+        )
+    }
+
+    @test()
+    protected static async opensFolderWhenItIsClicked() {
+        this.renderWith([this.recording()])
+
+        this.click('Open folder ~/Personomic/Sessions')
+        act(() => this.socket?.open())
+        const sent = this.lastSent
+        act(() => this.socket?.receive({}))
+
+        assert.isEqualDeep(
+            {
+                sent,
+                names: this.names,
+                hasError: screen.queryByRole('alert') !== null,
+            },
+            {
+                sent: {
+                    command: 'openRecordingFolder',
+                    folder: '~/Personomic/Sessions',
+                },
+                names: ['session'],
+                hasError: false,
+            },
+            'Did not open folder when it was clicked!'
+        )
+    }
+
+    @test()
+    protected static async showsWhyFolderCouldNotBeOpenedUntilTriedAgain() {
+        this.renderWith([this.recording()])
+        const getError = () => screen.queryByRole('alert')?.textContent
+
+        this.click('Open folder ~/Personomic/Sessions')
+        act(() => this.socket?.receive({ error: 'It is gone.' }))
+        const refused = getError()
+        this.click('Open folder ~/Personomic/Sessions')
+        const triedAgain = getError()
+        act(() => this.socket?.dropConnection())
+
+        assert.isEqualDeep(
+            {
+                refused,
+                triedAgain,
+                isUnreachable: getError()?.startsWith('Could not reach'),
+                names: this.names,
+            },
+            {
+                refused: 'It is gone.',
+                triedAgain: undefined,
+                isUnreachable: true,
+                names: ['session'],
+            },
+            'Did not show why folder could not be opened!'
         )
     }
 

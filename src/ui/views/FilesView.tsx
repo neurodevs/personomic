@@ -8,7 +8,11 @@ import sendToOrchestrator, {
 } from '../../functions/sendToOrchestrator'
 import DeviceCount from '../components/DeviceCount'
 import PlaybackIcon from '../components/PlaybackIcon'
-import { now, timestampFor } from '../components/RecordPathFields'
+import {
+    defaultRecordName,
+    now,
+    timestampFor,
+} from '../components/RecordPathFields'
 import { rememberedRecordDirectory } from './SessionView'
 
 const FilesView: React.FC<FilesViewProps> = ({ onPlay }) => {
@@ -101,6 +105,18 @@ const FilesView: React.FC<FilesViewProps> = ({ onPlay }) => {
         }
 
         setOpening(undefined)
+    }
+
+    const openFolder = (folder: string) => {
+        setError(undefined)
+
+        sendToOrchestrator<object>(
+            { command: 'openRecordingFolder', folder },
+            {
+                onReply: ({ error }) => error && setError(error),
+                onUnreachable: () => setError(orchestratorUnreachableMessage),
+            }
+        )
     }
 
     const downloadSelected = async () => {
@@ -318,6 +334,9 @@ const FilesView: React.FC<FilesViewProps> = ({ onPlay }) => {
                                     }
                                     isOpening={recording === opening}
                                     onOpen={() => void openRecording(recording)}
+                                    onOpenFolder={() =>
+                                        openFolder(recording.folder)
+                                    }
                                 />
                             ))}
                         </tbody>
@@ -373,8 +392,14 @@ const SortableHeader: React.FC<SortableHeaderProps> = ({
 )
 
 const RecordingRow: React.FC<RecordingRowProps> = (props) => {
-    const { isSelected, onToggleSelected, isOpening, onOpen, ...recording } =
-        props
+    const {
+        isSelected,
+        onToggleSelected,
+        isOpening,
+        onOpen,
+        onOpenFolder,
+        ...recording
+    } = props
     const { fileName, folder, sizeBytes, isBeingRecorded, report } = recording
     const { length, deviceNames = [], problems = [], notes = [] } = report ?? {}
 
@@ -396,7 +421,7 @@ const RecordingRow: React.FC<RecordingRowProps> = (props) => {
                     {isPlayable(recording) ? (
                         <button
                             type="button"
-                            className="files__name files__play"
+                            className={`${nameClassFor(fileName)} files__play`}
                             aria-label={`Play ${nameOf(fileName)}`}
                             title="Open in Playback"
                             disabled={isOpening}
@@ -408,7 +433,9 @@ const RecordingRow: React.FC<RecordingRowProps> = (props) => {
                             </span>
                         </button>
                     ) : (
-                        <div className="files__name">{nameOf(fileName)}</div>
+                        <div className={nameClassFor(fileName)}>
+                            {nameOf(fileName)}
+                        </div>
                     )}
                 </td>
                 <td className="files__fixed">
@@ -422,8 +449,16 @@ const RecordingRow: React.FC<RecordingRowProps> = (props) => {
                 <td>
                     <DeviceCount deviceNames={deviceNames} />
                 </td>
-                <td className="files__folder" title={folder}>
-                    {folder.replace(/^~\/Personomic\//, '')}
+                <td className="files__folder">
+                    <button
+                        type="button"
+                        className="files__open-folder"
+                        aria-label={`Open folder ${folder}`}
+                        title={`Open ${folder}`}
+                        onClick={onOpenFolder}
+                    >
+                        {folder.replace(/^~[\\/]Personomic[\\/]/, '')}
+                    </button>
                 </td>
                 <td>
                     {isBeingRecorded ? (
@@ -666,6 +701,12 @@ function nameOf(fileName: string) {
     return fileName.replace(startInFileName, '').replace(/\.xdf$/, '')
 }
 
+function nameClassFor(fileName: string) {
+    return nameOf(fileName) === defaultRecordName
+        ? 'files__name files__name--default'
+        : 'files__name'
+}
+
 function sizeText(numBytes: number) {
     return numBytes < 1_000_000
         ? `${Math.ceil(numBytes / 1000)} KB`
@@ -717,6 +758,7 @@ interface RecordingRowProps extends ListedRecording {
     onToggleSelected: () => void
     isOpening: boolean
     onOpen: () => void
+    onOpenFolder: () => void
 }
 
 export interface ListedRecording {

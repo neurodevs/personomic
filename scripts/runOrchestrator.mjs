@@ -28,6 +28,7 @@ import { WebSocket, WebSocketServer } from 'ws'
 
 import followRecordedStreams from '../src/functions/followRecordedStreams.ts'
 import keepAwake from '../src/functions/keepAwake.ts'
+import openFolder from '../src/functions/openFolder.ts'
 import reportOnRecording from '../src/functions/reportOnRecording.ts'
 import { ARCHIVE_FOLDER } from './archiveFolder.mjs'
 
@@ -153,7 +154,7 @@ async function withDetectedModels(devices) {
 }
 
 function absolutePathFor(typedPath) {
-    return path.resolve(typedPath.replace(/^~(?=$|\/)/, os.homedir()))
+    return path.resolve(typedPath.replace(/^~(?=$|[\\/])/, os.homedir()))
 }
 
 function shownPathFor(absolutePath) {
@@ -376,6 +377,26 @@ function listedPathOf({ folder, fileName }) {
     }
 
     return filePath
+}
+
+async function openRecordingFolder({ folder }, origin) {
+    throwUnlessOnThisComputer(origin)
+
+    const directory = absolutePathFor(folder)
+    const isListed = [...listedRecordPaths].some(
+        (filePath) => path.dirname(filePath) === directory
+    )
+
+    if (!isListed) {
+        throw new Error(`${folder} is not a folder in the list.`)
+    }
+
+    if (!existsSync(directory)) {
+        throw new Error(`${folder} is no longer there.`)
+    }
+
+    await openFolder(directory)
+    return {}
 }
 
 async function archiveRecordings({ recordings }, origin) {
@@ -977,6 +998,10 @@ async function handle(message, origin) {
 
     if (command === 'readRecording') {
         return await readRecording(request, origin)
+    }
+
+    if (command === 'openRecordingFolder') {
+        return await openRecordingFolder(request, origin)
     }
 
     if (command === 'archiveRecordings') {
