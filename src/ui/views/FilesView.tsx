@@ -13,6 +13,8 @@ import { rememberedRecordDirectory } from './SessionView'
 
 const FilesView: React.FC<FilesViewProps> = ({ onPlay }) => {
     const [recordings, setRecordings] = useState<ListedRecording[]>()
+    const [listing, setListing] = useState<Listing>({ isArchived: false })
+    const { isArchived } = listing
     const [error, setError] = useState<string>()
     const [opening, setOpening] = useState<ListedRecording>()
     const [isEmptyHidden, setIsEmptyHidden] = useState(false)
@@ -24,28 +26,47 @@ const FilesView: React.FC<FilesViewProps> = ({ onPlay }) => {
     const [downloadProgress, setDownloadProgress] = useState<string>()
     const [isMoving, setIsMoving] = useState(false)
 
-    const listRecordings = (errorToKeep?: string) =>
+    useEffect(() => {
+        let isCurrent = true
+
+        const show = (error?: string, listed?: ListedRecording[]) => {
+            if (isCurrent) {
+                setError(error)
+                setRecordings(listed)
+            }
+        }
+
         sendToOrchestrator<{ recordings?: ListedRecording[] }>(
             {
-                command: 'listRecordings',
+                command: listing.isArchived
+                    ? 'listArchivedRecordings'
+                    : 'listRecordings',
                 directory: rememberedRecordDirectory(),
             },
             {
-                onReply: ({ error, recordings = [] }) => {
-                    setError(error ?? errorToKeep)
-                    setRecordings(error ? undefined : recordings)
-                },
-                onUnreachable: () => setError(orchestratorUnreachableMessage),
+                onReply: ({ error, recordings = [] }) =>
+                    error ? show(error) : show(listing.errorToKeep, recordings),
+                onUnreachable: () => show(orchestratorUnreachableMessage),
             }
         )
 
-    useEffect(() => listRecordings(), [])
+        return () => {
+            isCurrent = false
+        }
+    }, [listing])
+
+    const switchArchived = () => {
+        setError(undefined)
+        setRecordings(undefined)
+        setSelectedKeys([])
+        setListing({ isArchived: !isArchived })
+    }
 
     const moveSelected = (command: MoveCommand) => {
         const finishMoving = (error?: string) => {
             setIsMoving(false)
             setSelectedKeys([])
-            listRecordings(error)
+            setListing({ isArchived, errorToKeep: error })
         }
 
         setError(undefined)
@@ -167,7 +188,9 @@ const FilesView: React.FC<FilesViewProps> = ({ onPlay }) => {
     return (
         <section className="files card" aria-label="Recordings">
             <header className="files__header">
-                <h3 className="models__heading">Recordings</h3>
+                <h3 className="models__heading">
+                    {isArchived ? 'Archived recordings' : 'Recordings'}
+                </h3>
                 {recordings && recordings.length > 0 && (
                     <>
                         <span className="files__summary">
@@ -181,42 +204,56 @@ const FilesView: React.FC<FilesViewProps> = ({ onPlay }) => {
                                     isMoving || downloadProgress !== undefined
                                 }
                                 onDownload={() => void downloadSelected()}
-                                onArchive={() =>
-                                    moveSelected('archiveRecordings')
+                                onArchive={
+                                    isArchived
+                                        ? undefined
+                                        : () =>
+                                              moveSelected('archiveRecordings')
                                 }
                                 onDelete={() =>
                                     moveSelected('deleteRecordings')
                                 }
                             />
                         )}
-                        <div className="files__empty-options">
-                            {selectableEmpty.length > 0 && (
-                                <label className="files__empty-option">
-                                    <input
-                                        type="checkbox"
-                                        checked={areAllEmptySelected}
-                                        onChange={
-                                            areAllEmptySelected
-                                                ? deselectEmpty
-                                                : selectOnlyEmpty
-                                        }
-                                    />
-                                    Select empty
-                                </label>
-                            )}
-                            <label className="files__empty-option">
-                                <input
-                                    type="checkbox"
-                                    checked={isEmptyHidden}
-                                    onChange={({ target }) =>
-                                        setIsEmptyHidden(target.checked)
-                                    }
-                                />
-                                Hide empty
-                            </label>
-                        </div>
                     </>
                 )}
+                <div className="files__options">
+                    {selectableEmpty.length > 0 && (
+                        <label className="files__option">
+                            <input
+                                type="checkbox"
+                                checked={areAllEmptySelected}
+                                onChange={
+                                    areAllEmptySelected
+                                        ? deselectEmpty
+                                        : selectOnlyEmpty
+                                }
+                            />
+                            Select empty
+                        </label>
+                    )}
+                    {recordings && recordings.length > 0 && (
+                        <label className="files__option">
+                            <input
+                                type="checkbox"
+                                checked={isEmptyHidden}
+                                onChange={({ target }) =>
+                                    setIsEmptyHidden(target.checked)
+                                }
+                            />
+                            Hide empty
+                        </label>
+                    )}
+                    <label className="files__option">
+                        <input
+                            type="checkbox"
+                            checked={isArchived}
+                            disabled={isMoving}
+                            onChange={switchArchived}
+                        />
+                        Show archived
+                    </label>
+                </div>
             </header>
             {error && (
                 <p className="models__error" role="alert">
@@ -230,7 +267,11 @@ const FilesView: React.FC<FilesViewProps> = ({ onPlay }) => {
                     </p>
                 )
             ) : recordings.length === 0 ? (
-                <p className="models__empty">No recordings yet.</p>
+                <p className="models__empty">
+                    {isArchived
+                        ? 'No archived recordings.'
+                        : 'No recordings yet.'}
+                </p>
             ) : (
                 <div className="files__scroller">
                     <table className="files__table">
@@ -470,15 +511,17 @@ const SelectionActions: React.FC<SelectionActionsProps> = ({
                     >
                         Download
                     </button>
-                    <button
-                        type="button"
-                        className="connect-devices__browse"
-                        title="Move to an Archive folder beside each recording"
-                        disabled={isBusy}
-                        onClick={onArchive}
-                    >
-                        Archive
-                    </button>
+                    {onArchive && (
+                        <button
+                            type="button"
+                            className="connect-devices__browse"
+                            title="Move to an Archive folder beside each recording"
+                            disabled={isBusy}
+                            onClick={onArchive}
+                        >
+                            Archive
+                        </button>
+                    )}
                     <button
                         type="button"
                         className="connect-devices__browse"
@@ -637,6 +680,11 @@ interface SortableHeaderProps {
     onSort: () => void
 }
 
+interface Listing {
+    isArchived: boolean
+    errorToKeep?: string
+}
+
 type MoveCommand = 'archiveRecordings' | 'deleteRecordings'
 
 interface SelectionActionsProps {
@@ -644,7 +692,7 @@ interface SelectionActionsProps {
     downloadProgress?: string
     isBusy: boolean
     onDownload: () => void
-    onArchive: () => void
+    onArchive?: () => void
     onDelete: () => void
 }
 

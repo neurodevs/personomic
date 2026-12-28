@@ -93,7 +93,7 @@ let lastSavedRecordPath
 let unfinishedRecordPath
 let recordingsWorker
 let numListings = 0
-let listedRecordPaths = new Set()
+const listedRecordPaths = new Set()
 let stopInFlight
 let unfinishedStop
 let commandInFlight
@@ -312,13 +312,34 @@ async function listProtocols() {
 }
 
 async function listRecordings({ directory }) {
-    const personomic = absolutePathFor(PERSONOMIC_DIRECTORY)
-    const chosen = absolutePathFor(directory)
-    const recordings = await recordingsCheckedByWorker([
-        { directory: personomic, isSearchedDeeply: true },
-        { directory: chosen, isSearchedDeeply: false },
+    return await listRecordingsIn([
+        { directory: PERSONOMIC_DIRECTORY, isSearchedDeeply: true },
+        { directory },
     ])
-    listedRecordPaths = new Set(recordings.map(({ filePath }) => filePath))
+}
+
+async function listArchivedRecordings({ directory }) {
+    return await listRecordingsIn([
+        {
+            directory: PERSONOMIC_DIRECTORY,
+            isSearchedDeeply: true,
+            isOnlyArchived: true,
+        },
+        { directory: path.join(absolutePathFor(directory), ARCHIVE_FOLDER) },
+    ])
+}
+
+async function listRecordingsIn(folders) {
+    const recordings = await recordingsCheckedByWorker(
+        folders.map((folder) => ({
+            ...folder,
+            directory: absolutePathFor(folder.directory),
+        }))
+    )
+
+    for (const { filePath } of recordings) {
+        listedRecordPaths.add(filePath)
+    }
 
     return {
         recordings: recordings.map(({ filePath, ...recording }) => ({
@@ -936,6 +957,10 @@ async function handle(message, origin) {
 
     if (command === 'listRecordings') {
         return await listRecordings(request)
+    }
+
+    if (command === 'listArchivedRecordings') {
+        return await listArchivedRecordings(request)
     }
 
     if (command === 'readRecording') {

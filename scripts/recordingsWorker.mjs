@@ -35,7 +35,8 @@ async function listRecordings(folders, unfinishedPath) {
     return recordings
 }
 
-async function xdfPathsIn({ directory, isSearchedDeeply }) {
+async function xdfPathsIn(folder) {
+    const { directory, isSearchedDeeply, isOnlyArchived } = folder
     let entries
 
     try {
@@ -52,15 +53,24 @@ async function xdfPathsIn({ directory, isSearchedDeeply }) {
             const entryPath = path.join(directory, entry.name)
 
             if (entry.isFile() && entry.name.endsWith('.xdf')) {
-                return [entryPath]
+                return isOnlyArchived ? [] : [entryPath]
             }
 
-            return isSearchedDeeply &&
-                entry.isDirectory() &&
-                entry.name !== ARCHIVE_FOLDER &&
-                !entry.name.startsWith('.')
-                ? await xdfPathsIn({ directory: entryPath, isSearchedDeeply })
-                : []
+            if (
+                !isSearchedDeeply ||
+                !entry.isDirectory() ||
+                entry.name.startsWith('.')
+            ) {
+                return []
+            }
+
+            if (entry.name === ARCHIVE_FOLDER) {
+                return isOnlyArchived
+                    ? await xdfPathsIn({ directory: entryPath })
+                    : []
+            }
+
+            return await xdfPathsIn({ ...folder, directory: entryPath })
         })
     )
 

@@ -509,6 +509,115 @@ export default class FilesViewTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async showsArchivedRecordingsInstead() {
+        localStorage.setItem('personomic.recordDirectory', '/data')
+        this.renderWith(this.threeRecordings)
+        this.select('a.xdf')
+
+        this.toggleArchived()
+        const whileChecking = {
+            names: this.names,
+            status: screen.queryByRole('status')?.textContent,
+        }
+        act(() => this.socket?.open())
+        const asked = this.lastSent
+        act(() =>
+            this.socket?.receive({
+                recordings: [this.recording({ fileName: 'old.xdf' })],
+            })
+        )
+
+        assert.isEqualDeep(
+            {
+                whileChecking,
+                asked,
+                names: this.names,
+                actions: this.actions,
+                heading: screen.getByRole('heading').textContent,
+            },
+            {
+                whileChecking: { names: [], status: 'Checking recordings…' },
+                asked: {
+                    command: 'listArchivedRecordings',
+                    directory: '/data',
+                },
+                names: ['old'],
+                actions: [],
+                heading: 'Archived recordings',
+            },
+            'Did not show archived recordings instead!'
+        )
+    }
+
+    @test()
+    protected static async returnsFromAnEmptyArchive() {
+        this.renderWith(this.threeRecordings)
+        this.toggleArchived()
+        act(() => this.socket?.receive({ recordings: [] }))
+        const isSaidToBeEmpty =
+            screen.queryByText('No archived recordings.') !== null
+
+        this.toggleArchived()
+        act(() => this.socket?.open())
+
+        assert.isEqualDeep(
+            { isSaidToBeEmpty, command: this.lastSent.command },
+            { isSaidToBeEmpty: true, command: 'listRecordings' },
+            'Did not return from an empty archive!'
+        )
+    }
+
+    @test()
+    protected static async doesNotOfferToArchiveArchivedRecordings() {
+        this.renderWith([])
+        this.toggleArchived()
+        act(() => this.socket?.receive({ recordings: this.threeRecordings }))
+        this.select('a.xdf')
+
+        assert.isEqualDeep(
+            this.actions,
+            ['1 selected', 'Download', 'Delete'],
+            'Offered to archive archived recordings!'
+        )
+    }
+
+    @test()
+    protected static async listsArchiveAgainAfterDeletingFromIt() {
+        this.renderWith([])
+        this.toggleArchived()
+        act(() => this.socket?.receive({ recordings: this.threeRecordings }))
+        this.select('a.xdf')
+        this.click('Delete')
+        this.click('Delete')
+        act(() => this.socket?.receive({}))
+        act(() => this.socket?.open())
+
+        assert.isEqual(
+            this.lastSent.command,
+            'listArchivedRecordings',
+            'Did not list the archive again after deleting from it!'
+        )
+    }
+
+    @test()
+    protected static async ignoresListThatArrivesAfterSwitching() {
+        this.render()
+        const first = this.socket
+        this.toggleArchived()
+        act(() => first?.receive({ recordings: this.threeRecordings }))
+
+        assert.isEqualDeep(
+            this.names,
+            [],
+            'Showed a list that arrived after switching!'
+        )
+    }
+
+    private static toggleArchived() {
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Show archived' }))
+    }
+
+    @test()
     protected static async selectsAllShownRecordings() {
         const [a, b, c] = this.threeRecordings
         this.renderWith([
