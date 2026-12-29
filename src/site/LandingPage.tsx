@@ -401,6 +401,26 @@ const biosensors: {
     },
     {
         kind: 'Chest strap',
+        models: ['Polar H10'],
+        connection: 'Bluetooth',
+        measures: [
+            { name: 'ECG', signal: 'heart' },
+            { name: 'Heart rate', signal: 'heart' },
+            { name: 'R-to-R intervals', signal: 'heart' },
+            { name: 'Accelerometer', signal: 'motion' },
+        ],
+    },
+    {
+        kind: 'Chest strap',
+        models: ['Polar H9'],
+        connection: 'Bluetooth',
+        measures: [
+            { name: 'Heart rate', signal: 'heart' },
+            { name: 'R-to-R intervals', signal: 'heart' },
+        ],
+    },
+    {
+        kind: 'Chest strap',
         models: ['Zephyr BioHarness 3.0'],
         connection: 'Bluetooth',
         measures: [

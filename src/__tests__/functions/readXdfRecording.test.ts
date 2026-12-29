@@ -666,6 +666,38 @@ export default class ReadXdfRecordingTest extends AbstractPackageTest {
         )
     }
 
+    @test('names Polar H10 after model in its stream names', 'Polar H10')
+    @test('names Polar H9 after model in its stream names', 'Polar H9')
+    protected static async namesPolarAfterModel(model: string) {
+        this.assertNamesPolars([`${model} R-to-R (F57439)`], [model])
+    }
+
+    @test()
+    protected static async keepsPolarHeartRateWithItsOtherStreams() {
+        this.assertNamesPolars(
+            [
+                'Polar H10 ECG (Device-1)',
+                'Polar H10 Accelerometer (Device-1)',
+                'Polar H10 Heart Rate (Device-1)',
+                'Polar H10 R-to-R (Device-1)',
+            ],
+            ['Polar H10']
+        )
+    }
+
+    @test()
+    protected static async keepsTwoPolarsApart() {
+        this.assertNamesPolars(
+            [
+                'Polar H10 Heart Rate (F57439)',
+                'Polar H10 R-to-R (F57439)',
+                'Polar H9 Heart Rate (A1B2C3)',
+                'Polar H9 R-to-R (A1B2C3)',
+            ],
+            ['Polar H10', 'Polar H9']
+        )
+    }
+
     @test()
     protected static async namesUnknownDeviceAfterItsStream() {
         const file = buildXdfFile([
@@ -726,6 +758,32 @@ export default class ReadXdfRecordingTest extends AbstractPackageTest {
         )
     }
 
+    private static assertNamesPolars(
+        streamNames: string[],
+        expected: string[]
+    ) {
+        const file = buildXdfFile(
+            streamNames.map((name) => {
+                const [, stream, identifier] = name.match(
+                    /^Polar H\d+ (.+) \((.+)\)$/
+                )!
+
+                return {
+                    name,
+                    sourceId: `polar-${polarSourceKinds[stream]}-${identifier}`,
+                    channelNames: ['A'],
+                    chunks: this.oneSample,
+                }
+            })
+        )
+
+        assert.isEqualDeep(
+            readXdfRecording(file).devices.map(({ deviceName }) => deviceName),
+            expected,
+            `Did not read the devices as ${expected.join(' and ')}!`
+        )
+    }
+
     private static devicesReadFrom(sourceIds: string[]) {
         const file = buildXdfFile(
             sourceIds.map((sourceId) => ({
@@ -769,4 +827,11 @@ declare global {
     interface ArrayBuffer {
         transfer(): ArrayBuffer
     }
+}
+
+const polarSourceKinds: Record<string, string> = {
+    ECG: 'ecg',
+    Accelerometer: 'accelerometer',
+    'Heart Rate': 'heart-rate',
+    'R-to-R': 'rtor',
 }

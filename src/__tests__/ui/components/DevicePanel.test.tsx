@@ -329,6 +329,13 @@ export default class DevicePanelTest extends AbstractPackageTest {
         'ExG',
         'Accelerometer',
     ])
+    @test('offers streams of Polar H10', 'Polar H10', [
+        'ECG',
+        'Accelerometer',
+        'Heart rate',
+        'R-to-R',
+    ])
+    @test('offers streams of Polar H9', 'Polar H9', ['Heart rate', 'R-to-R'])
     @test('offers streams of Zephyr BioHarness 3', 'Zephyr BioHarness 3', [
         'ECG',
         'Accelerometer',
@@ -461,6 +468,20 @@ export default class DevicePanelTest extends AbstractPackageTest {
             this.changes,
             [[this.deviceKey, ['RtoR']]],
             'Did not report the Zephyr R-to-R by its stream name!'
+        )
+    }
+
+    @test()
+    protected static async reportsPolarHeartRateByItsStreamName() {
+        this.renderPanel({}, 'Polar H10')
+        this.clickSettings()
+
+        this.clickStream('Heart rate')
+
+        assert.isEqualDeep(
+            this.changes,
+            [[this.deviceKey, ['HeartRate']]],
+            'Did not report the Polar heart rate by its stream name!'
         )
     }
 

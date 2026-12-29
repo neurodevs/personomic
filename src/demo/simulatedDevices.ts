@@ -123,6 +123,29 @@ const simulatorsByDeviceName: Record<
             ),
         ],
     }),
+    'Polar H10': () => ({
+        identifier: {
+            value: '4E9B2D7C-8A15-4F3E-B6D0-2C7A91E5F048',
+            source: 'Polar H10 A3F52B1C',
+        },
+        streams: [
+            streamOf('ECG', ['ECG'], 130, (t, index) => [
+                ecgAt(t) + 0.02 * noiseAt(index, 83) + 0.4 * motionAt(t),
+            ]),
+            streamOf('ACCEL', ['X', 'Y', 'Z'], 50, (t, index) => {
+                const [x, y, z] = accelerationAt(t, index)
+                return [-z, x, y]
+            }),
+            ...polarHeartStreams(),
+        ],
+    }),
+    'Polar H9': () => ({
+        identifier: {
+            value: 'B1F6083A-5D2E-4C97-A4E8-70C3D9126FB5',
+            source: 'Polar H9 C81D4E27',
+        },
+        streams: polarHeartStreams(),
+    }),
     'Zephyr BioHarness 3': () => ({
         identifier: {
             value: 'A0:E6:F8:5B:3C:21',
@@ -144,15 +167,15 @@ const simulatorsByDeviceName: Record<
                 return [-z, x, y]
             }),
             streamOf('RR', ['RtoR'], zephyrSlowRateHz, (t) => [
-                Math.round(
-                    1000 / heartBeatsPerSecondAt(t) + 40 * breathingAt(t)
-                ),
+                Math.round(rtorMsAt(t)),
             ]),
         ],
     }),
 }
 
 const goveeRateHz = 0.5
+
+const polarHeartRateHz = 1
 
 const zephyrSlowRateHz = 1000 / 56
 
@@ -222,6 +245,19 @@ const athenaOpticsChannels = [
     'OPTICS_RO_IR',
 ]
 
+function polarHeartStreams() {
+    return [
+        streamOf('HR', ['HeartRate'], polarHeartRateHz, (t) => [
+            Math.round(60000 / rtorMsAt(t)),
+        ]),
+        streamOf('RR', ['RtoR'], polarHeartRateHz, (t) => [rtorMsAt(t)]),
+    ]
+}
+
+function rtorMsAt(t: number) {
+    return 1000 / heartBeatsPerSecondAt(t) + 40 * breathingAt(t)
+}
+
 function streamOf(
     type: string,
     channelNames: string[],
@@ -248,6 +284,7 @@ function togglesOfType(type: string) {
 const togglesByType: Record<string, string[]> = {
     ACCEL: ['Accelerometer'],
     GYRO: ['Gyroscope'],
+    HR: ['HeartRate'],
     IMU: ['Accelerometer', 'Gyroscope'],
     RESP: ['Respiration'],
     RR: ['RtoR'],

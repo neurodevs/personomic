@@ -63,6 +63,16 @@ export default class SimulatedDevicesTest extends AbstractPackageTest {
                     ['ExG', 8, 250],
                     ['ACCEL', 3, 25],
                 ],
+                'Polar H10': [
+                    ['ECG', 1, 130],
+                    ['ACCEL', 3, 50],
+                    ['HR', 1, 1],
+                    ['RR', 1, 1],
+                ],
+                'Polar H9': [
+                    ['HR', 1, 1],
+                    ['RR', 1, 1],
+                ],
                 'Zephyr BioHarness 3': [
                     ['ECG', 1, 250],
                     ['RESP', 1, 17.86],
@@ -88,6 +98,7 @@ export default class SimulatedDevicesTest extends AbstractPackageTest {
         assert.isEqualDeep(
             [
                 this.typesOf('Zephyr BioHarness 3', ['Respiration', 'RtoR']),
+                this.typesOf('Polar H10', ['HeartRate', 'Accelerometer']),
                 this.typesOf('Muse S Gen 2', ['EEG', 'Gyroscope']),
                 this.typesOf('OpenBCI Cyton', ['ExG']),
                 this.typesOf('Govee Thermohygrometer H5074', ['Battery']),
@@ -95,6 +106,7 @@ export default class SimulatedDevicesTest extends AbstractPackageTest {
             ],
             [
                 ['ECG', 'ACCEL'],
+                ['ECG', 'RR'],
                 ['PPG', 'ACCEL'],
                 ['ACCEL'],
                 ['Temperature', 'Humidity'],

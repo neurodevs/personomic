@@ -206,6 +206,29 @@ export default class AddBiosensorButtonTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async keepsPolarStrapsTogether() {
+        this.openWithNames([
+            'OpenBCI Cyton',
+            'Polar H10',
+            'Polar H9',
+            'Zephyr BioHarness 3',
+        ])
+
+        assert.isEqualDeep(
+            this.menuRows,
+            [
+                'OpenBCI Cyton',
+                '---',
+                'Polar H10',
+                'Polar H9',
+                '---',
+                'Zephyr BioHarness 3.0',
+            ],
+            'Did not keep Polar straps together!'
+        )
+    }
+
+    @test()
     protected static async showsNoLineForSingleFamily() {
         this.openWithNames(['Muse 2', 'Muse S Gen 2'])
 

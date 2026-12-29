@@ -138,9 +138,13 @@ function familiesOf(names: readonly string[]) {
     const namesByFamily = new Map<string, string[]>()
 
     for (const name of names) {
-        const family = familyOf(name)
+        const family = menuFamilyOf(name)
         namesByFamily.set(family, [...(namesByFamily.get(family) ?? []), name])
     }
 
     return [...namesByFamily.values()]
+}
+
+function menuFamilyOf(name: string) {
+    return name.startsWith('Polar ') ? 'Polar' : familyOf(name)
 }

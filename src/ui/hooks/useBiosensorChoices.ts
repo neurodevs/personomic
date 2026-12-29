@@ -25,6 +25,8 @@ export const identifierLabels: Record<string, string> = {
     'Muse 2': 'UUID',
     'Muse 1 Gen 2': 'UUID',
     'OpenBCI Cyton': 'Serial number',
+    'Polar H10': 'UUID',
+    'Polar H9': 'UUID',
     'Zephyr BioHarness 3': 'Address',
 }
 

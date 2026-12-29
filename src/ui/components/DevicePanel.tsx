@@ -280,6 +280,13 @@ const deviceSettingsClassName = 'stream-monitor__device-settings'
 
 const museStreamToggles = togglesOf('EEG', 'PPG', 'Gyroscope', 'Accelerometer')
 
+const rtorToggle = { label: 'R-to-R', streams: ['RtoR'] }
+
+const polarHeartToggles = [
+    { label: 'Heart rate', streams: ['HeartRate'] },
+    rtorToggle,
+]
+
 const cytonExgTypeMeanings: Record<CytonExgType, string> = {
     ExG: 'Any biopotential',
     EEG: 'Electroencephalogram (Brain)',
@@ -312,9 +319,11 @@ const streamTogglesByDevice: Record<string, StreamToggle[]> = {
         },
         ...togglesOf('Accelerometer'),
     ],
+    'Polar H10': [...togglesOf('ECG', 'Accelerometer'), ...polarHeartToggles],
+    'Polar H9': polarHeartToggles,
     'Zephyr BioHarness 3': [
         ...togglesOf('ECG', 'Accelerometer', 'Respiration'),
-        { label: 'R-to-R', streams: ['RtoR'] },
+        rtorToggle,
     ],
 }
 

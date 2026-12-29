@@ -985,9 +985,27 @@ export default class SessionViewTest extends AbstractPackageTest {
                 'Muse 2': 'UUID',
                 'Muse 1 Gen 2': 'UUID',
                 'OpenBCI Cyton': 'Serial number',
+                'Polar H10': 'UUID',
+                'Polar H9': 'UUID',
                 'Zephyr BioHarness 3': 'Address',
             },
             'Did not offer a labelled identifier for each device that takes one!'
+        )
+    }
+
+    @test()
+    protected static async needsNoIdentifiersForPolarH10WithH9() {
+        render(<SessionView />)
+
+        this.addBiosensor('Polar H10')
+        this.addBiosensor('Polar H9')
+
+        assert.isEqualDeep(
+            Object.values(lastStreamMonitorProps?.identifiers ?? {}).map(
+                ({ isRequired }) => isRequired
+            ),
+            [false, false],
+            'Needed identifiers for a Polar H10 with an H9!'
         )
     }
 

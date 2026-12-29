@@ -49,6 +49,8 @@ const IDENTIFIER_OPTION_BY_DEVICE = {
     'Muse 2': 'bleUuid',
     'Muse 1 Gen 2': 'bleUuid',
     'OpenBCI Cyton': 'serialNumber',
+    'Polar H10': 'bleUuid',
+    'Polar H9': 'bleUuid',
     'Zephyr BioHarness 3': 'address',
 }
 
@@ -60,6 +62,8 @@ const BLE_NAME_PREFIX_BY_DEVICE = {
     'Muse S Gen 1': 'Muse',
     'Muse 2': 'Muse',
     'Muse 1 Gen 2': 'Muse',
+    'Polar H10': 'Polar H10',
+    'Polar H9': 'Polar H9',
 }
 
 const USB_DEVICES = new Set(['Cognionics Quick-20r', 'OpenBCI Cyton'])

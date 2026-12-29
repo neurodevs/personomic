@@ -404,11 +404,15 @@ function hasSamples(stream: XdfStream) {
 
 function deviceKeyFor(stream: IdentifiedStream) {
     const { name, sourceId } = stream
-    const [family, , ...identifier] = sourceId.split('-')
+    const [family, , ...identifier] = withOneWordKind(sourceId).split('-')
 
     return deviceNamesByFamily.has(family)
         ? `${family}/${identifier.join('-')}`
         : sourceId || name
+}
+
+function withOneWordKind(sourceId: string) {
+    return sourceId.replace(/^polar-heart-rate-/, 'polar-heartrate-')
 }
 
 function deviceNameFor(streams: IdentifiedStream[]) {
@@ -420,6 +424,8 @@ function deviceNameFor(streams: IdentifiedStream[]) {
         return museModel
     } else if (family === 'muse' && kinds.some(isOnlyOnAthena)) {
         return 'Muse S Athena'
+    } else if (family === 'polar') {
+        return polarModelIn(streams[0].name)
     }
 
     return deviceNamesByFamily.get(family) ?? streams[0].name
@@ -432,6 +438,11 @@ function museModelIn(streamName: string) {
 
 const museModelStreamName = /^(Muse .+) \S+ \(.*\)$/
 
+function polarModelIn(streamName: string) {
+    const [model = 'Polar'] = streamName.match(/^Polar H\d+/) ?? []
+    return model
+}
+
 function isOnlyOnAthena(kind: string) {
     return kind === 'imu' || kind === 'optics'
 }
@@ -441,6 +452,7 @@ const deviceNamesByFamily = new Map([
     ['cyton', 'OpenBCI Cyton'],
     ['govee', 'Govee Thermohygrometer H5074'],
     ['muse', 'Muse'],
+    ['polar', 'Polar'],
     ['zephyr', 'Zephyr BioHarness 3'],
 ])
 
