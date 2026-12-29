@@ -78,6 +78,40 @@ export default class AppTest extends AbstractPackageTest {
     }
 
     @test()
+    protected static async opensTheLandingPageInANewTabFromTheLogo() {
+        render(<App />)
+
+        const link = screen.queryByRole('link', { name: 'Personomic' })
+
+        assert.isEqualDeep(
+            {
+                href: link?.getAttribute('href'),
+                target: link?.getAttribute('target'),
+                hasLogo: Boolean(link?.querySelector('img')),
+            },
+            {
+                href: '/site.html',
+                target: '_blank',
+                hasLogo: true,
+            },
+            'Did not open the landing page in a new tab from the logo!'
+        )
+    }
+
+    @test()
+    protected static async opensTheLandingPageItIsGivenFromTheLogo() {
+        render(<App landingPageUrl="https://example.org/" />)
+
+        assert.isEqual(
+            screen
+                .getByRole('link', { name: 'Personomic' })
+                .getAttribute('href'),
+            'https://example.org/',
+            'Did not open the landing page it was given from the logo!'
+        )
+    }
+
+    @test()
     protected static async opensOnTheSessionTab() {
         render(<App />)
 

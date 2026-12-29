@@ -53,15 +53,21 @@ const devSettings = isDeployedAlone ? undefined : (
     />
 )
 
+const app = (
+    <App
+        isDemo
+        headerControls={devSettings}
+        landingPageUrl={isDeployedAlone ? 'https://personomic.app/' : undefined}
+    />
+)
+
 createRoot(document.getElementById('root')!).render(
     <StrictMode>
         {isAutoStarted ? (
-            <AutoStart steps={recordingAMuseSAthena}>
-                <App isDemo headerControls={devSettings} />
-            </AutoStart>
+            <AutoStart steps={recordingAMuseSAthena}>{app}</AutoStart>
         ) : (
             <TourPlayer tours={tours} backend={demoBackend}>
-                <App isDemo headerControls={devSettings} />
+                {app}
             </TourPlayer>
         )}
     </StrictMode>

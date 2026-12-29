@@ -32,10 +32,16 @@ export interface AppProps {
     downsampling?: Downsampling
     isDemo?: boolean
     headerControls?: React.ReactNode
+    landingPageUrl?: string
 }
 
 const App: React.FC<AppProps> = (props: AppProps) => {
-    const { downsampling, isDemo = false, headerControls } = props
+    const {
+        downsampling,
+        isDemo = false,
+        headerControls,
+        landingPageUrl = '/site.html',
+    } = props
 
     const views = isDemo
         ? allViews.filter((id) => !viewsLeftOutOfDemo.includes(id))
@@ -80,10 +86,15 @@ const App: React.FC<AppProps> = (props: AppProps) => {
     return (
         <main className="app">
             <header className="app__header">
-                <div className="app__brand">
+                <a
+                    className="app__brand"
+                    href={landingPageUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                >
                     <img className="app__logo" src={logoUrl} alt="" />
                     <span className="app__wordmark">Personomic</span>
-                </div>
+                </a>
                 <div className="app__tabs" role="tablist">
                     {views.map((id) => (
                         <button
